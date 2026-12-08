@@ -41,3 +41,22 @@ jobs:
         run: cargo test --no-default-features ${{ matrix.features }} --verbose
       - name: Lint
         run: cargo clippy --no-default-features ${{ matrix.features }} --all-targets -- -D warnings
+  r2:
+    name: R2
+    # Forks get no secrets, so only pushes and this repo's own pull requests run it.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      FILE_STORAGE_R2_ACCOUNT: ${{ secrets.FILE_STORAGE_R2_ACCOUNT }}
+      FILE_STORAGE_R2_BUCKET: ${{ secrets.FILE_STORAGE_R2_BUCKET }}
+    steps:
+      - name: Git Checkout
+        uses: actions/checkout@v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+      - name: Test
+        run: cargo test --features r2 --test r2 --verbose -- --ignored

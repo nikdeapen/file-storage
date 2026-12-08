@@ -8,7 +8,3 @@
 ## Path
 
 - Accept the Windows verbatim and device paths like `\\?\C:\` and `\\.\COM1`, which `parse` rejects.
-
-## Testing
-
-- Run the ignored R2 tests in CI with credentials.
