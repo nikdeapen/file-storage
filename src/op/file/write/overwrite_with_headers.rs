@@ -14,8 +14,8 @@ impl FilePath {
     /// - The local file system ignores the headers.
     /// - Readers see the old file or the new one, never part of one.
     /// - A local symlink at the path is followed. Its target is replaced.
-    /// - A local overwrite makes a new file. It has default permissions. Hard links to the old
-    ///   file keep the old data.
+    /// - A local overwrite makes a new file. It has default permissions.
+    /// - Hard links to the old local file keep the old data.
     /// - A local folder at the path is an error.
     #[cfg_attr(not(feature = "r2"), allow(unused_variables))]
     pub fn overwrite_with_headers<D>(&self, data: D, headers: &Headers) -> Result<(), Error>

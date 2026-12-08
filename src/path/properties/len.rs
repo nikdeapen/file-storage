@@ -5,6 +5,7 @@ impl StoragePath {
     //! Length
 
     /// Gets the path length. (in bytes)
+    #[must_use]
     pub fn len(&self) -> usize {
         self.path().len()
     }

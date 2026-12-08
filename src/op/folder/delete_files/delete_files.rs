@@ -13,13 +13,13 @@ impl FolderPath {
     /// - Every file beneath the folder is deleted, not just the files directly in it.
     /// - A missing folder has nothing to delete. On Cloudflare R2 a missing bucket is an error.
     /// - It stops at the first error. The files deleted before then stay deleted.
-    /// - On a local file system the subfolders it empties are deleted too. The folder itself is
-    ///   kept.
+    /// - On a local file system the subfolders it empties are deleted too.
+    /// - The local folder itself is kept.
     /// - Local symlinks are deleted themselves. Their targets are never touched.
-    /// - Local entries that are neither files nor folders, such as sockets, are kept. So are the
-    ///   folders that hold them.
-    /// - On Cloudflare R2 the folder markers beneath the folder are deleted too. Keys that end
-    ///   with `/` are folder markers.
+    /// - Local entries that are neither files nor folders, such as sockets, are kept.
+    /// - So are the local folders that hold them.
+    /// - On Cloudflare R2 the folder markers beneath the folder are deleted too.
+    /// - Cloudflare R2 keys that end with `/` are folder markers.
     /// - On Cloudflare R2 the bucket's root folder deletes every object in the bucket.
     pub fn delete_files(&self) -> Result<(), Error> {
         if let Some(path) = LocalPath::new(self.path()) {

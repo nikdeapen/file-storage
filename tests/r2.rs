@@ -1,3 +1,5 @@
+//! Tests the operations on Cloudflare R2. They need R2 credentials and `--ignored`.
+
 #[allow(dead_code)]
 mod file_util;
 #[allow(dead_code)]

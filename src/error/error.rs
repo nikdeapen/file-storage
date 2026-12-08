@@ -116,6 +116,7 @@ impl Error {
     }
 
     /// Gets the optional IO error source.
+    #[must_use]
     pub fn io_source(&self) -> Option<&io::Error> {
         self.source.as_ref()
     }

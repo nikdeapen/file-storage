@@ -4,6 +4,7 @@ impl StoragePath {
     //! Base Path
 
     /// Gets the base path.
+    #[must_use]
     pub fn base_path(&self) -> &str {
         &self.path()[..self.base_len()]
     }

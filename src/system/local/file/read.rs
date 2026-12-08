@@ -34,10 +34,10 @@ impl<'a> LocalPath<'a> {
     ///
     /// # Note
     /// - It is `None` if the file does not exist.
-    /// - The path is checked like in `exists` before it is opened. A folder reads as no file.
-    ///   Anything else that is not a file is an error.
-    /// - Checking first keeps the open from blocking on a FIFO. Windows also cannot open a folder
-    ///   as a file.
+    /// - The path is checked like in `exists` before it is opened.
+    /// - A folder reads as no file. Anything else that is not a file is an error.
+    /// - Checking first keeps the open from blocking on a FIFO.
+    /// - Windows also cannot open a folder as a file.
     fn open(self) -> Result<Option<File>, Error> {
         if !self.has_file(Operation::Read)? {
             return Ok(None);

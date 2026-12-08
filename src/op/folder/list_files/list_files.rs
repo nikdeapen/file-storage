@@ -16,8 +16,8 @@ impl FolderPath {
     /// - A missing folder lists nothing. On Cloudflare R2 a missing bucket is an error.
     /// - The listing ends after its first error.
     /// - Cloudflare R2 keys that end with `/` are folder markers. They are skipped.
-    /// - Local symlinks are followed. A file under a linked folder is listed under the link's
-    ///   path. A link back to a folder being listed is skipped.
+    /// - Local symlinks are followed. A file in a linked folder is listed under the link's path.
+    /// - A link back to a folder being listed is skipped.
     /// - Local entries that are neither files nor folders, such as sockets, are skipped.
     /// - A local file name that is not UTF-8 is an error.
     pub fn list_files(&self) -> Result<ListFilesOp, Error> {

@@ -4,6 +4,7 @@ impl StoragePath {
     //! Is Windows
 
     /// Checks if the path is a Windows path.
+    #[must_use]
     pub fn is_windows_path(&self) -> bool {
         Self::is_windows_path_str(self.path())
     }

@@ -7,28 +7,20 @@ repository = "https://github.com/nikdeapen/file-storage"
 homepage = "https://github.com/nikdeapen/file-storage"
 authors = ["Nik Deapen <nik@deapen.com>"]
 edition = "2021"
-rust-version = "1.80"
 license = "MIT"
+rust-version = "1.80"
 
 [package.metadata.docs.rs]
 all-features = true
 
+[lints.rust]
+missing_debug_implementations = "warn"
+missing_docs = "warn"
+
 [lints.clippy]
+copy_iterator = "warn"
 module_inception = "allow"
-
-[dependencies]
-uuid = { version = "1.29.1", features = ["v4"] }
-
-# R2
-aws-config = { version = "1.5.9", optional = true }
-aws-sdk-s3 = { version = "1.85.0", optional = true }
-dashmap = { version = "6.1.0", optional = true }
-tokio = { version = "1.45.0", optional = true }
-bytes = { version = "1.11.0", optional = true }
-aws-smithy-async = { version = "1.2.6", optional = true }
-
-[dev-dependencies]
-chrono = "0.4.43"
+must_use_candidate = "warn"
 
 [features]
 r2 = [
@@ -40,3 +32,15 @@ r2 = [
     "dep:tokio",
     "tokio/rt-multi-thread",
 ]
+
+[dependencies]
+aws-config = { version = "1.5.9", optional = true }
+aws-sdk-s3 = { version = "1.85.0", optional = true }
+aws-smithy-async = { version = "1.2.6", optional = true }
+bytes = { version = "1.11.0", optional = true }
+dashmap = { version = "6.1.0", optional = true }
+tokio = { version = "1.45.0", optional = true }
+uuid = { version = "1.29.1", features = ["v4"] }
+
+[dev-dependencies]
+chrono = "0.4.43"

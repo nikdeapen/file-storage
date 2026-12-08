@@ -9,14 +9,14 @@ impl StoragePath {
     /// Parses a path string.
     ///
     /// # Formats
-    /// - A unix path starts with `/`.
+    /// - A Unix path starts with `/`.
     /// - A Windows path starts with a drive like `C:\` or a UNC share like `\\server\share\`.
     /// - A Cloudflare R2 path starts with `https://{account}.r2.cloudflarestorage.com/{bucket}/`.
-    ///   This is only enabled with the `r2` feature.
+    /// - Cloudflare R2 paths need the `r2` feature.
     ///
     /// # Errors
     /// - A path in none of these formats fails with `Unsupported`.
-    /// - A Windows path that is incomplete or verbatim fails with `InvalidInput`.
+    /// - A Windows path that is incomplete, verbatim or a device path fails with `InvalidInput`.
     /// - With the `r2` feature, an invalid URL on the R2 host fails with `InvalidInput`.
     pub fn parse<S>(path: S) -> Result<Self, io::Error>
     where

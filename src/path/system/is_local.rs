@@ -4,6 +4,7 @@ impl StoragePath {
     //! Is Local
 
     /// Checks if the path is a local path on this host.
+    #[must_use]
     pub fn is_local_path(&self) -> bool {
         Self::is_local_path_str(self.path())
     }

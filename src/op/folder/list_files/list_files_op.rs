@@ -2,6 +2,7 @@ use crate::LocalListFilesOp;
 #[cfg(feature = "r2")]
 use crate::R2ListFilesOp;
 use crate::{Error, FilePath};
+use std::fmt::{Debug, Formatter};
 
 /// A list-files operation.
 pub struct ListFilesOp {
@@ -16,6 +17,12 @@ pub(in crate::op) enum ListFilesOpInner {
     /// A Cloudflare R2 list-files operation.
     #[cfg(feature = "r2")]
     R2(R2ListFilesOp),
+}
+
+impl Debug for ListFilesOp {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ListFilesOp").finish_non_exhaustive()
+    }
 }
 
 impl Iterator for ListFilesOp {

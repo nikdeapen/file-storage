@@ -26,8 +26,8 @@ impl R2ReadOp {
     /// Reads from the object into the `target`.
     ///
     /// # Note
-    /// - Empty chunks are skipped. Only the end of the stream returns `Ok(0)` for a non-empty
-    ///   `target`.
+    /// - Empty chunks are skipped.
+    /// - Only the end of the stream returns `Ok(0)` for a non-empty `target`.
     async fn read_async(&mut self, target: &mut [u8]) -> Result<usize, io::Error> {
         while self.current.is_empty() {
             match self.content.next().await {
@@ -49,7 +49,9 @@ impl R2ReadOp {
 
 impl Read for R2ReadOp {
     fn read(&mut self, target: &mut [u8]) -> io::Result<usize> {
-        if !self.current.is_empty() {
+        if target.is_empty() {
+            Ok(0)
+        } else if !self.current.is_empty() {
             Ok(self.read_from_current(target))
         } else {
             RUNTIME.block_on(self.read_async(target))

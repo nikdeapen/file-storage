@@ -26,8 +26,8 @@ impl FilePath {
     ///
     /// # Atomic
     /// - Only one writer can create the file.
-    /// - The file is created by `WriteOp::close`. If another writer created it first, `close`
-    ///   fails with `FileAlreadyExists`.
+    /// - The file is created by `WriteOp::close`.
+    /// - If another writer created it first, `close` fails with `FileAlreadyExists`.
     ///
     /// # Note
     /// - It is `None` if the file already exists.

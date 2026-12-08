@@ -1,8 +1,9 @@
 /// A file or folder path.
 ///
 /// # Base Path and Relative Path
-/// Storage paths are divided into a base path and a relative path. The base path is effectively
-/// immutable. The relative path is a sequence of segments divided by file separators.
+/// - Storage paths are divided into a base path and a relative path.
+/// - The base path is effectively immutable.
+/// - The relative path is a sequence of segments divided by file separators.
 ///
 /// ```text
 /// Unix Example:
@@ -22,14 +23,15 @@
 /// ```
 ///
 /// # Files and Folders
-/// A storage path can be a file path or a folder path. These are mutually exclusive and
-/// exhaustive. A storage path is a folder path if it is equal to its base path or ends with a
-/// file separator. Otherwise it is a file path. This invariant can be broken with `unsafe`.
+/// - A storage path is either a file path or a folder path, never both.
+/// - It is a folder path if it equals its base path or ends with a file separator.
+/// - Otherwise it is a file path.
+/// - This invariant can be broken with `unsafe`.
 ///
 /// # File Separators
 /// - Windows paths use `\`. Unix and R2 paths use `/`.
-/// - A Windows path never holds `/`. Parsing and appending turn each `/` into `\`. A path built
-///   by appending then equals the same path parsed in one piece.
+/// - A Windows path never holds `/`. Parsing and appending turn each `/` into `\`.
+/// - A path built by appending then equals the same path parsed in one piece.
 /// - Unix and R2 paths keep `\` as is. It is a valid character in their names.
 /// - Like the file and folder rule, this can be broken with `unsafe`.
 ///
@@ -73,6 +75,7 @@ impl StoragePath {
     //! Properties
 
     /// Gets the path string.
+    #[must_use]
     pub fn path(&self) -> &str {
         self.path.as_str()
     }
@@ -87,11 +90,13 @@ impl StoragePath {
     }
 
     /// Gets the base length. (in bytes)
+    #[must_use]
     pub fn base_len(&self) -> usize {
         self.base_len
     }
 
     /// Gets the file separator.
+    #[must_use]
     pub fn file_separator(&self) -> char {
         self.file_separator
     }
