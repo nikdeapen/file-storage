@@ -17,12 +17,12 @@ fn write_files(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// Gets the paths of the `files` relative to the `folder`.
-fn names<'a>(folder: &FolderPath, files: &'a [FilePath]) -> Vec<&'a str> {
+/// Gets the paths of the `files` relative to the `folder`, with `/` as the separator.
+fn names(folder: &FolderPath, files: &[FilePath]) -> Vec<String> {
     files
         .iter()
         .map(|file| match file.as_str().strip_prefix(folder.as_str()) {
-            Some(name) => name,
+            Some(name) => name.replace(folder.file_separator(), "/"),
             None => panic!("{} is not in {}", file, folder),
         })
         .collect()

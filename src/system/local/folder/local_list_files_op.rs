@@ -121,11 +121,8 @@ impl LocalListFilesOp {
                 Err(e) => return Some(Err(Error::from_source(self.root.clone(), ListFiles, e))),
             };
             let is_symlink: bool = file_type.is_symlink();
-            let metadata: std::io::Result<Metadata> = if is_symlink {
-                std::fs::metadata(entry.path())
-            } else {
-                entry.metadata()
-            };
+            // Windows caches `DirEntry::metadata` from the listing. It would keep a deleted file.
+            let metadata: std::io::Result<Metadata> = std::fs::metadata(entry.path());
             match metadata {
                 Ok(metadata) if metadata.is_file() => {
                     return Some(self.file_from_entry(&entry));
