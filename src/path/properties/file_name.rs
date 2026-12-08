@@ -4,6 +4,7 @@ impl FilePath {
     //! File Name
 
     /// Gets the file name (the last segment of the path).
+    #[must_use]
     pub fn file_name(&self) -> &str {
         let relative: &str = self.relative_path();
         if let Some(pos) = relative.rfind(self.file_separator()) {

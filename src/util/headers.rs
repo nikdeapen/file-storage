@@ -9,8 +9,8 @@ use std::hash::{Hash, Hasher};
 /// - Names and values are not checked. R2 may reject an invalid one when the file is written.
 ///
 /// # Cloudflare R2
-/// - `Content-Type`, `Cache-Control`, `Content-Encoding`, `Content-Disposition` and
-///   `Content-Language` become the object's own headers.
+/// - The object's own headers are `Content-Type`, `Cache-Control` and `Content-Encoding`.
+/// - `Content-Disposition` and `Content-Language` are the object's own headers too.
 /// - Any other header is stored as custom metadata. R2 receives it as `x-amz-meta-{name}`.
 #[must_use]
 #[derive(Clone, Debug, Default)]
@@ -23,7 +23,7 @@ impl Headers {
     //! Names
 
     /// Compares the header names, ignoring letter case.
-    fn cmp_names(&self, a: &str, b: &str) -> Ordering {
+    fn cmp_names(a: &str, b: &str) -> Ordering {
         let a = a.bytes().map(|byte| byte.to_ascii_lowercase());
         let b = b.bytes().map(|byte| byte.to_ascii_lowercase());
         a.cmp(b)
@@ -42,7 +42,7 @@ impl Headers {
 impl Ord for Headers {
     fn cmp(&self, other: &Self) -> Ordering {
         for ((a, x), (b, y)) in self.iter().zip(other.iter()) {
-            let order: Ordering = self.cmp_names(a, b).then_with(|| x.cmp(y));
+            let order: Ordering = Self::cmp_names(a, b).then_with(|| x.cmp(y));
             if order.is_ne() {
                 return order;
             }
@@ -83,19 +83,22 @@ impl Headers {
     //! Properties
 
     /// Checks if there are no headers.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
 
     /// Gets the number of headers.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
     /// Gets the value of the header with the `name`. (case-insensitive)
+    #[must_use]
     pub fn get(&self, name: &str) -> Option<&str> {
         self.entries
-            .binary_search_by(|(n, _)| self.cmp_names(n, name))
+            .binary_search_by(|(n, _)| Self::cmp_names(n, name))
             .ok()
             .map(|index| self.entries[index].1.as_str())
     }
@@ -122,7 +125,7 @@ impl Headers {
         let value: String = value.into();
         match self
             .entries
-            .binary_search_by(|(n, _)| self.cmp_names(n, &name))
+            .binary_search_by(|(n, _)| Self::cmp_names(n, &name))
         {
             Ok(index) => self.entries[index] = (name, value),
             Err(index) => self.entries.insert(index, (name, value)),

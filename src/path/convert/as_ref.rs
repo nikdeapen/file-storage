@@ -4,6 +4,7 @@ impl StoragePath {
     //! AsRef
 
     /// Gets the path as a string.
+    #[must_use]
     pub fn as_str(&self) -> &str {
         self.path()
     }

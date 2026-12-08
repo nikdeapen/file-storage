@@ -54,8 +54,8 @@ impl LocalWriteOp {
     ///
     /// # Note
     /// - A create-only write fails with `AlreadyExists` if the target was created first.
-    /// - The file is synced before it is moved. On Unix the `folders` are synced last. A new name
-    ///   only survives a crash once its folder is synced.
+    /// - The file is synced before it is moved. On Unix the `folders` are synced last.
+    /// - A new name only survives a crash once its folder is synced.
     /// - Windows cannot open a folder as a file. Its folders are not synced.
     /// - If syncing a folder fails, the file is already in place. The error is still returned.
     pub(crate) fn close(mut self) -> Result<(), io::Error> {
@@ -73,23 +73,15 @@ impl LocalWriteOp {
     /// Moves the temp file to the target.
     ///
     /// # Note
-    /// - A link leaves the temp file in place, so it is deleted after. If that fails it is left
-    ///   behind. The write has already succeeded.
+    /// - A link leaves the temp file in place, so it is deleted after.
+    /// - If that delete fails the temp file is left behind. The write has already succeeded.
     fn publish(&self) -> io::Result<()> {
         if self.replace {
             return std::fs::rename(&self.temp, &self.target);
         }
-        match std::fs::hard_link(&self.temp, &self.target) {
-            Ok(()) => {
-                let _ignored = std::fs::remove_file(&self.temp);
-                Ok(())
-            }
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Err(io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                "the file already exists",
-            )),
-            Err(error) => Err(error),
-        }
+        std::fs::hard_link(&self.temp, &self.target)?;
+        let _ignored = std::fs::remove_file(&self.temp);
+        Ok(())
     }
 }
 

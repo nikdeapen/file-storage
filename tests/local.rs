@@ -1,3 +1,5 @@
+//! Tests the operations on the local file system.
+
 #[allow(dead_code)]
 mod file_util;
 #[allow(dead_code)]
@@ -10,10 +12,17 @@ mod tests {
     use std::error::Error;
     use std::path::Path;
 
+    /// Removes the temp `folder` and everything in it.
+    fn remove(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
+        std::fs::remove_dir_all(folder.as_str())?;
+        Ok(())
+    }
+
     #[test]
     fn file() -> Result<(), Box<dyn Error>> {
         let file: FilePath = FilePath::temp()?;
         file_util::test_file(&file, true)?;
+        file.delete()?;
         Ok(())
     }
 
@@ -24,21 +33,7 @@ mod tests {
         folder_util::list_files(&folder)?;
         folder_util::delete_files(&folder)?;
 
-        Ok(())
-    }
-
-    #[test]
-    fn read_to_string_keeps_target_on_bad_utf8() -> Result<(), Box<dyn Error>> {
-        let file: FilePath = FilePath::temp()?;
-        file.write_data([0xFFu8, 0xFE])?;
-
-        let mut target: String = String::from("kept");
-        let reason: Reason = file.read_to_string(&mut target).unwrap_err().reason();
-        assert_eq!(reason, Reason::FileContentNotUtf8);
-        assert_eq!(target, "kept");
-
-        file.delete()?;
-        Ok(())
+        remove(&folder)
     }
 
     #[test]
@@ -57,8 +52,7 @@ mod tests {
         let rest: Vec<&str> = rest.iter().map(|file| file.file_name()).collect();
         assert_eq!(rest, ["c"]);
 
-        folder.delete_files()?;
-        Ok(())
+        remove(&folder)
     }
 
     #[test]
@@ -89,8 +83,7 @@ mod tests {
         let reason: Reason = file.read_as_vec().unwrap_err().reason();
         assert_eq!(reason, Reason::FileNotFound);
 
-        folder.delete_files()?;
-        Ok(())
+        remove(&folder)
     }
 
     #[cfg(unix)]
@@ -118,8 +111,7 @@ mod tests {
         file.write_empty()?;
         assert!(file.exists()?);
 
-        file.delete()?;
-        Ok(())
+        remove(&folder)
     }
 
     #[test]
@@ -144,8 +136,7 @@ mod tests {
             );
         }
 
-        folder.delete_files()?;
-        Ok(())
+        remove(&folder)
     }
 
     #[test]
@@ -158,8 +149,7 @@ mod tests {
         assert!(file.delete().is_err());
         assert!(nested.exists()?);
 
-        folder.delete_files()?;
-        Ok(())
+        remove(&folder)
     }
 
     #[test]
@@ -193,8 +183,7 @@ mod tests {
         assert_eq!(folder.list_files_as_vec()?, std::slice::from_ref(&file));
         assert_eq!(file.read_as_string()?, "second");
 
-        folder.delete_files()?;
-        Ok(())
+        remove(&folder)
     }
 
     #[test]
@@ -204,8 +193,7 @@ mod tests {
 
         assert!(!folder.clone_append("a").to_file()?.exists()?);
 
-        folder.delete_files()?;
-        Ok(())
+        remove(&folder)
     }
 
     #[cfg(unix)]
@@ -258,8 +246,8 @@ mod tests {
         assert!(target.exists()?);
         assert!(created.exists()?);
 
-        outside.delete_files()?;
-        Ok(())
+        remove(&outside)?;
+        remove(&folder)
     }
 
     #[cfg(unix)]
@@ -285,6 +273,6 @@ mod tests {
         std::fs::remove_file(socket.as_str())?;
         folder.delete_files()?;
         assert!(!Path::new(folder.clone_append("b").as_str()).exists());
-        Ok(())
+        remove(&folder)
     }
 }

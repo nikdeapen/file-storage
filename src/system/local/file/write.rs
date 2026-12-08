@@ -57,8 +57,8 @@ impl<'a> LocalPath<'a> {
     /// Opens a write to a temp file that `close` moves to the `target`.
     ///
     /// # Note
-    /// - The temp file is in the target's folder. Links and renames only work within one file
-    ///   system.
+    /// - The temp file is in the target's folder.
+    /// - Links and renames only work within one file system.
     fn open_temp(self, target: PathBuf, replace: bool) -> Result<LocalWriteOp, Error> {
         let folders: Vec<PathBuf> = self.prepare(&target)?;
         let Some(folder) = target.parent() else {
@@ -100,8 +100,8 @@ impl<'a> LocalPath<'a> {
     /// Gets the path a write goes to, following symlinks at the file path.
     ///
     /// # Note
-    /// - Linking or renaming onto a symlink would replace the link itself. Following it writes to
-    ///   the link's target, like reads do.
+    /// - Linking or renaming onto a symlink would replace the link itself.
+    /// - Following it writes to the link's target, like reads do.
     fn follow_symlinks(self) -> Result<PathBuf, Error> {
         const MAX_SYMLINKS: usize = 40;
         let mut file: PathBuf = self.std_path().to_path_buf();

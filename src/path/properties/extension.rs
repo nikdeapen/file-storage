@@ -8,6 +8,7 @@ impl FilePath {
     /// # Note
     /// - It is the part of the file name after the last `.`. It is `None` if there is no `.`.
     /// - A leading `.` counts. The file `.gitignore` has the extension `gitignore`.
+    #[must_use]
     pub fn extension(&self) -> Option<&str> {
         self.dot_extension().map(|e| &e[1..])
     }
@@ -16,6 +17,7 @@ impl FilePath {
     ///
     /// # Note
     /// - It is `None` if there is no `.` in the file name. See `extension`.
+    #[must_use]
     pub fn dot_extension(&self) -> Option<&str> {
         let file_name: &str = self.file_name();
         file_name.rfind('.').map(|pos| &file_name[pos..])

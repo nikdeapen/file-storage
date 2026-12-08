@@ -26,8 +26,8 @@ impl<'a> R2Path<'a> {
     /// See `FilePath::write_if_not_exists`.
     ///
     /// # Note
-    /// - The check here only finds an existing file early. The atomic step is in `close`, which
-    ///   completes the upload only if the file still does not exist.
+    /// - The check here only finds an existing file early. The atomic step is in `close`.
+    /// - `close` completes the upload only if the file still does not exist.
     async fn write_if_not_exists_async(self) -> Result<Option<R2WriteOp>, Error> {
         if self.has_file(Write).await? {
             return Ok(None);

@@ -1,3 +1,5 @@
+//! Tests the operations on a folder. Each backend's tests run them.
+
 use file_storage::{FilePath, FolderPath};
 use std::error::Error;
 

@@ -31,10 +31,10 @@ impl LocalListFilesOp {
     /// Reads the entries in the `directory`.
     ///
     /// # Note
-    /// - When `sorted`, the entries are in reverse order of their full paths. Popping from the end
-    ///   gives the files in order.
-    /// - A folder's name is compared with a trailing file separator. That is how it appears in the
-    ///   full paths beneath it.
+    /// - When `sorted`, the entries are in reverse order of their full paths.
+    /// - Popping from the end gives the files in order.
+    /// - A folder's name is compared with a trailing file separator.
+    /// - That is how it appears in the full paths beneath it.
     fn read_dir<P>(root: &FolderPath, directory: P, sorted: bool) -> Result<Vec<DirEntry>, Error>
     where
         P: AsRef<Path>,
@@ -145,8 +145,8 @@ impl LocalListFilesOp {
     /// Pushes the folder at the `entry` onto the walk.
     ///
     /// # Note
-    /// - Only a symlink can loop. A linked folder whose real path is already being walked is
-    ///   skipped.
+    /// - Only a symlink can loop.
+    /// - A linked folder whose real path is already being walked is skipped.
     fn enter_folder(&mut self, entry: &DirEntry, is_symlink: bool) -> Result<(), Error> {
         let real_path: PathBuf = if is_symlink {
             match std::fs::canonicalize(entry.path()) {
@@ -188,7 +188,7 @@ impl LocalListFilesOp {
             Error::from_message(
                 root.clone(),
                 ListFiles,
-                format!("local file not a file path: {}", error.path()),
+                format!("the listed path is a folder path: {}", error.path()),
             )
         })
     }

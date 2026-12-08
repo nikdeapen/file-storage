@@ -12,7 +12,7 @@ use std::io;
 ///
 /// # Size
 /// - Every part but the last holds `MIN_PART_SIZE` bytes. R2 needs them to be the same size.
-/// - An object can hold at most `MAX_PARTS` parts. That is about 48.8 GiB.
+/// - An object can hold at most `MAX_PARTS` parts.
 /// - Writing past that returns an error and marks the operation as failed.
 ///
 /// # Close
@@ -41,7 +41,7 @@ pub(crate) struct R2WriteOp {
 impl R2WriteOp {
     //! Constants
 
-    /// The minimum part size for multipart uploads. (5 MiB)
+    /// The minimum part size for multipart uploads.
     const MIN_PART_SIZE: usize = 5 * 1024 * 1024;
 
     /// The most parts a multipart upload can hold.
@@ -131,7 +131,7 @@ impl R2WriteOp {
 
         let upload_id: String = response
             .upload_id()
-            .ok_or_else(|| io::Error::other("missing upload id"))?
+            .ok_or_else(|| io::Error::other("R2 sent no upload id"))?
             .to_string();
 
         Ok(Self {
@@ -230,8 +230,8 @@ impl Drop for R2WriteOp {
     ///
     /// # Note
     /// - The abort blocks until R2 answers.
-    /// - Inside an async runtime or while panicking it runs in the background instead. It may not
-    ///   finish before the process exits.
+    /// - Inside an async runtime or while panicking it runs in the background instead.
+    /// - A background abort may not finish before the process exits.
     fn drop(&mut self) {
         if self.completed {
             return;

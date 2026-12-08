@@ -83,7 +83,7 @@ impl R2ListFilesOp {
     /// Converts the `object` to a file path.
     fn to_file(&self, object: Object) -> Result<FilePath, Error> {
         let key: String = object.key.ok_or_else(|| {
-            Error::from_message(self.root.clone(), ListFiles, "missing object key")
+            Error::from_message(self.root.clone(), ListFiles, "the listed object has no key")
         })?;
         self.bucket_root
             .clone_append(&key)
@@ -92,7 +92,7 @@ impl R2ListFilesOp {
                 Error::from_message(
                     self.root.clone(),
                     ListFiles,
-                    format!("not a file path: {}", error.path()),
+                    format!("the listed path is a folder path: {}", error.path()),
                 )
             })
     }

@@ -4,6 +4,7 @@ impl StoragePath {
     //! Is Folder
 
     /// Checks if the path is a folder. (if not, the path is a file)
+    #[must_use]
     pub fn is_folder(&self) -> bool {
         self.relative_path().is_empty() || self.path().ends_with(self.file_separator())
     }

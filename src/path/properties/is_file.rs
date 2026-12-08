@@ -4,6 +4,7 @@ impl StoragePath {
     //! Is File
 
     /// Checks if the path is a file. (if not, the path is a folder)
+    #[must_use]
     pub fn is_file(&self) -> bool {
         !self.is_folder()
     }

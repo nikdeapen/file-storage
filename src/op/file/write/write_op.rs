@@ -3,6 +3,7 @@ use crate::Operation;
 use crate::R2WriteOp;
 use crate::Reason::FileAlreadyExists;
 use crate::{Error, FilePath, LocalWriteOp};
+use std::fmt::{Debug, Formatter};
 use std::io;
 
 /// A write operation.
@@ -12,12 +13,12 @@ use std::io;
 /// - Dropping the operation without calling `close` discards the write.
 ///
 /// # Local File Systems
-/// - The data goes to a hidden temp file in the same folder until `close`. Listing the folder
-///   shows it.
+/// - The data goes to a hidden temp file in the same folder until `close`.
+/// - Listing the folder shows the temp file.
 /// - A crash can leave the temp file behind. It is named `.file-storage-{pid}-{n}.tmp`.
 /// - Creating a file needs hard links. File systems without them, such as FAT, fail at `close`.
-/// - On Unix `close` syncs the file's folders after moving it into place. If that fails, the file
-///   is in place but `close` still returns the error.
+/// - On Unix `close` syncs the file's folders after moving it into place.
+/// - If that sync fails, the file is in place but `close` still returns the error.
 ///
 /// # Cloudflare R2
 /// - `write` may take only part of the buffer. Use `write_all` to write everything.
@@ -37,6 +38,14 @@ pub(in crate::op) enum WriteOpInner {
     /// A Cloudflare R2 write operation.
     #[cfg(feature = "r2")]
     R2(R2WriteOp),
+}
+
+impl Debug for WriteOp {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WriteOp")
+            .field("file", &self.file)
+            .finish_non_exhaustive()
+    }
 }
 
 impl io::Write for WriteOp {
@@ -68,8 +77,7 @@ impl WriteOp {
     ///
     /// # Note
     /// - This must be called. Dropping the operation instead discards the write.
-    /// - A create-only write fails here with `FileAlreadyExists` if another writer created the
-    ///   file first.
+    /// - It fails with `FileAlreadyExists` if another writer created the file first.
     pub fn close(self) -> Result<(), Error> {
         let result: io::Result<()> = match self.inner {
             WriteOpInner::Local(op) => op.close(),

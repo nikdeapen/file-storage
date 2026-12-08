@@ -84,8 +84,8 @@ impl<'a> R2Path<'a> {
     /// Checks if the `account_id` can be an R2 account id.
     ///
     /// # Note
-    /// - The account id goes into the endpoint's host. Anything but letters and digits could send
-    ///   the signed requests to another host.
+    /// - The account id goes into the endpoint's host.
+    /// - Anything but letters and digits could send the signed requests to another host.
     fn is_account_id(account_id: &str) -> bool {
         !account_id.is_empty() && account_id.bytes().all(|b| b.is_ascii_alphanumeric())
     }
@@ -137,8 +137,8 @@ impl<'a> R2Path<'a> {
     /// Creates a client for the `account_id`.
     ///
     /// # Note
-    /// - Every account's client loads the same default AWS credentials. An R2 token belongs to
-    ///   one account. Only that account can be reached.
+    /// - Every account's client loads the same default AWS credentials.
+    /// - An R2 token belongs to one account. Only that account can be reached.
     async fn create_client(account_id: &str) -> Client {
         let endpoint: String = format!("https://{}.r2.cloudflarestorage.com", account_id);
 

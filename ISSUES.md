@@ -2,14 +2,15 @@
 
 ## Cloudflare R2
 
-- Per-account R2 credentials — every account's client loads the same default AWS credentials
-- Larger R2 streaming writes — `write` caps at ~48.8 GiB (10,000 parts of 5 MiB); needs a size hint or bigger parts
+- Load per-account credentials, since every account's client loads the default AWS credentials.
+- Raise the ~48.8 GiB cap of a streaming write with a size hint or bigger parts.
+- Accept the jurisdiction endpoints like `{account}.eu.r2.cloudflarestorage.com`, which `parse` rejects.
 
 ## Path
 
-- Windows verbatim and device paths — `\\?\C:\...` and `\\.\...` are rejected by `parse`
+- Accept the Windows verbatim and device paths like `\\?\C:\` and `\\.\COM1`, which `parse` rejects.
 
 ## Testing
 
-- CI for R2 tests — run ignored tests with credentials
-- CI for Windows — the build only runs on Linux, so Windows-only code is never compiled
+- Run the ignored R2 tests in CI with credentials.
+- Add a Windows CI job, since the Windows-only code is never compiled.

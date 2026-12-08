@@ -1,6 +1,7 @@
 use crate::LocalReadOp;
 #[cfg(feature = "r2")]
 use crate::R2ReadOp;
+use std::fmt::{Debug, Formatter};
 use std::io::Read;
 
 /// A read operation.
@@ -16,6 +17,12 @@ pub(in crate::op) enum ReadOpInner {
     /// A Cloudflare R2 read operation.
     #[cfg(feature = "r2")]
     R2(R2ReadOp),
+}
+
+impl Debug for ReadOp {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ReadOp").finish_non_exhaustive()
+    }
 }
 
 impl Read for ReadOp {

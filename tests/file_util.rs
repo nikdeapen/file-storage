@@ -1,3 +1,5 @@
+//! Tests the operations on a file. Each backend's tests run them.
+
 use file_storage::{FilePath, Headers, ReadOp, Reason, WriteOp};
 use std::error::Error;
 use std::io::{Read, Write};

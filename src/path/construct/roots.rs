@@ -3,7 +3,7 @@ use crate::{FolderPath, StoragePath};
 impl StoragePath {
     //! Roots
 
-    /// Creates the unix root path.
+    /// Creates the Unix root path.
     pub fn unix_root() -> Self {
         unsafe { Self::new("/", 1, '/') }
     }
@@ -12,7 +12,7 @@ impl StoragePath {
 impl FolderPath {
     //! Roots
 
-    /// Creates the unix root folder.
+    /// Creates the Unix root folder.
     pub fn unix_root() -> Self {
         StoragePath::unix_root().make_folder()
     }

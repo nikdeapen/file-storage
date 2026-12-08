@@ -4,6 +4,7 @@ impl StoragePath {
     //! Relative Path
 
     /// Gets the relative path (the portion after the base).
+    #[must_use]
     pub fn relative_path(&self) -> &str {
         &self.path()[self.base_len()..]
     }
