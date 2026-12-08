@@ -101,6 +101,7 @@ impl Error {
     //! Properties
 
     /// Gets the path.
+    #[must_use]
     pub fn path(&self) -> &StoragePath {
         &self.path
     }

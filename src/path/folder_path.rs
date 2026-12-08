@@ -23,6 +23,7 @@ impl FolderPath {
     //! Storage Path
 
     /// Gets the storage path.
+    #[must_use]
     pub fn path(&self) -> &StoragePath {
         &self.path
     }
