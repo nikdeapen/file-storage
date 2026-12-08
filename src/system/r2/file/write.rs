@@ -32,7 +32,7 @@ impl<'a> R2Path<'a> {
         if self.has_file(Write).await? {
             return Ok(None);
         }
-        let op: R2WriteOp = R2WriteOp::create(self.account_id, self.bucket, self.key)
+        let op: R2WriteOp = R2WriteOp::create(self.endpoint, self.bucket, self.key)
             .await
             .map_err(|e| Error::from_source(self.path.clone(), Write, e))?;
         Ok(Some(op))
@@ -99,7 +99,7 @@ impl<'a> R2Path<'a> {
     /// - Known headers map to their typed setters. Any others become object metadata.
     async fn put_request(self, data: &[u8], headers: &Headers) -> PutObjectFluentBuilder {
         let body: ByteStream = ByteStream::from(Bytes::copy_from_slice(data));
-        let mut request: PutObjectFluentBuilder = Self::get_client(self.account_id)
+        let mut request: PutObjectFluentBuilder = Self::get_client(self.endpoint)
             .await
             .put_object()
             .bucket(self.bucket)

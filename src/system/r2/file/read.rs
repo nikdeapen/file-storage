@@ -62,7 +62,7 @@ impl<'a> R2Path<'a> {
     /// - A missing bucket is an error. A GET tells it apart from a missing key. A HEAD cannot.
     async fn get_object(self) -> Result<Option<GetObjectOutput>, Error> {
         let result: Result<GetObjectOutput, SdkError<GetObjectError>> =
-            Self::get_client(self.account_id)
+            Self::get_client(self.endpoint)
                 .await
                 .get_object()
                 .bucket(self.bucket)

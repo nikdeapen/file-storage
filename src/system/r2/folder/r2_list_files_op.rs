@@ -32,7 +32,7 @@ impl R2ListFilesOp {
         let root: FolderPath = path.path.clone().to_folder()?;
         let bucket_root: StoragePath = StoragePath::parse(root.base_path())
             .map_err(|e| Error::from_source(root.clone(), ListFiles, e))?;
-        let client: Client = R2Path::get_client(path.account_id).await;
+        let client: Client = R2Path::get_client(path.endpoint).await;
         let paginator: PaginationStream<
             Result<ListObjectsV2Output, SdkError<ListObjectsV2Error, HttpResponse>>,
         > = client
