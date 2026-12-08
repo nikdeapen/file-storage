@@ -5,7 +5,7 @@ This library aids in accessing file-like storage.
 ## Features and Dependencies
 
 ```text
-file-storage = "0.10.0"
+file-storage = "0.11.0"
 ```
 
 ### Primary Features
