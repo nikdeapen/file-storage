@@ -75,7 +75,7 @@ mod tests {
     fn read_finds_no_file_at_a_folder() -> Result<(), Box<dyn Error>> {
         let folder: FolderPath = FolderPath::temp()?;
         folder.clone_append("child").to_file()?.write_empty()?;
-        let path: &str = folder.as_str().trim_end_matches('/');
+        let path: &str = folder.as_str().trim_end_matches(folder.file_separator());
         let file: FilePath = StoragePath::parse(path)?.to_file()?;
 
         assert!(file.read_if_exists()?.is_none());
@@ -164,7 +164,7 @@ mod tests {
         assert!(!Path::new(folder.clone_append("b").as_str()).exists());
 
         // The folder itself is kept. Deleting its path as a file removes it.
-        let path: &str = folder.as_str().trim_end_matches('/');
+        let path: &str = folder.as_str().trim_end_matches(folder.file_separator());
         StoragePath::parse(path)?.to_file()?.delete()?;
         assert!(!Path::new(folder.as_str()).exists());
         Ok(())

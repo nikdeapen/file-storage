@@ -12,4 +12,3 @@
 ## Testing
 
 - Run the ignored R2 tests in CI with credentials.
-- Add a Windows CI job, since the Windows-only code is never compiled.
