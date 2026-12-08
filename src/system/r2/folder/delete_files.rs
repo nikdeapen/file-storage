@@ -21,7 +21,7 @@ impl<'a> R2Path<'a> {
         let build_error = |error: BuildError| {
             Error::from_source(self.path.clone(), DeleteFiles, std::io::Error::other(error))
         };
-        let client: Client = Self::get_client(self.account_id).await;
+        let client: Client = Self::get_client(self.endpoint).await;
         let mut pages: PaginationStream<_> = client
             .list_objects_v2()
             .bucket(self.bucket)

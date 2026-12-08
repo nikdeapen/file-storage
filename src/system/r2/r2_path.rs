@@ -7,7 +7,7 @@ use dashmap::DashMap;
 use std::sync::LazyLock;
 use tokio::runtime::{Builder, Runtime};
 
-/// The global Cloudflare R2 `Client` map. `(account_id -> client)`.
+/// The global Cloudflare R2 `Client` map. `(endpoint -> client)`.
 static R2_CLIENTS: LazyLock<DashMap<String, Client>> = LazyLock::new(DashMap::new);
 
 /// Runs the SDK's async calls behind the sync API.
@@ -23,7 +23,7 @@ pub(in crate::system::r2) static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
 #[derive(Copy, Clone, Ord, PartialOrd, Eq, PartialEq, Hash, Debug)]
 pub(crate) struct R2Path<'a> {
     pub(in crate::system::r2) path: &'a StoragePath,
-    pub(in crate::system::r2) account_id: &'a str,
+    pub(in crate::system::r2) endpoint: &'a str,
     pub(in crate::system::r2) bucket: &'a str,
     pub(in crate::system::r2) key: &'a str,
 }
@@ -34,11 +34,8 @@ impl<'a> R2Path<'a> {
     /// The `https://` path prefix. (all paths must use `https`)
     const HTTPS_PREFIX: &'static str = "https://";
 
-    /// The Cloudflare R2 host after the account id.
+    /// The Cloudflare R2 host after the account id and the optional jurisdiction.
     const R2_HOST: &'static str = ".r2.cloudflarestorage.com";
-
-    /// The Cloudflare R2 host after the account id, with the `/` that ends it.
-    const R2_PREFIX: &'static str = ".r2.cloudflarestorage.com/";
 }
 
 impl<'a> R2Path<'a> {
@@ -65,29 +62,40 @@ impl<'a> R2Path<'a> {
         Self::parse_parts(path).map(|(_, _, key)| path.len() - key.len())
     }
 
-    /// Splits the `path` into its account id, bucket and key.
+    /// Splits the `path` into its endpoint, bucket and key.
     ///
     /// # Note
     /// - It is `None` if the `path` is not a valid Cloudflare R2 path.
+    /// - The endpoint is the scheme and host, like `https://{account}.eu.r2.cloudflarestorage.com`.
     fn parse_parts(path: &str) -> Option<(&str, &str, &str)> {
         let s: &str = path.strip_prefix(Self::HTTPS_PREFIX)?;
-        let (account_id, s) = s.split_at(s.find('.')?);
-        let s: &str = s.strip_prefix(Self::R2_PREFIX)?;
+        let (host, s) = s.split_once('/')?;
+        let subdomain: &str = host.strip_suffix(Self::R2_HOST)?;
         let (bucket, key) = s.split_once('/')?;
-        if Self::is_account_id(account_id) && Self::is_bucket(bucket) {
-            Some((account_id, bucket, key))
+        if Self::is_subdomain(subdomain) && Self::is_bucket(bucket) {
+            let endpoint: &str = &path[..Self::HTTPS_PREFIX.len() + host.len()];
+            Some((endpoint, bucket, key))
         } else {
             None
         }
     }
 
-    /// Checks if the `account_id` can be an R2 account id.
+    /// Checks if the `subdomain` is an R2 account id, with an optional jurisdiction like `eu`.
+    fn is_subdomain(subdomain: &str) -> bool {
+        match subdomain.split_once('.') {
+            Some((account_id, jurisdiction)) => {
+                Self::is_host_label(account_id) && Self::is_host_label(jurisdiction)
+            }
+            None => Self::is_host_label(subdomain),
+        }
+    }
+
+    /// Checks if the `label` can be one label of the endpoint's host.
     ///
     /// # Note
-    /// - The account id goes into the endpoint's host.
     /// - Anything but letters and digits could send the signed requests to another host.
-    fn is_account_id(account_id: &str) -> bool {
-        !account_id.is_empty() && account_id.bytes().all(|b| b.is_ascii_alphanumeric())
+    fn is_host_label(label: &str) -> bool {
+        !label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric())
     }
 
     /// Checks if the `bucket` can be an R2 bucket name.
@@ -110,9 +118,9 @@ impl<'a> R2Path<'a> {
     /// # Note
     /// - It is `None` if the `path` is not a valid Cloudflare R2 path.
     pub(crate) fn new(path: &'a StoragePath) -> Option<Self> {
-        Self::parse_parts(path.path()).map(|(account_id, bucket, key)| Self {
+        Self::parse_parts(path.path()).map(|(endpoint, bucket, key)| Self {
             path,
-            account_id,
+            endpoint,
             bucket,
             key,
         })
@@ -122,26 +130,24 @@ impl<'a> R2Path<'a> {
 impl<'a> R2Path<'a> {
     //! Client
 
-    /// Gets the client for the `account_id`.
-    pub(crate) async fn get_client(account_id: &str) -> Client {
-        if let Some(client) = R2_CLIENTS.get(account_id) {
+    /// Gets the client for the `endpoint`.
+    pub(crate) async fn get_client(endpoint: &str) -> Client {
+        if let Some(client) = R2_CLIENTS.get(endpoint) {
             return client.value().clone();
         }
-        let client: Client = Self::create_client(account_id).await;
+        let client: Client = Self::create_client(endpoint).await;
         R2_CLIENTS
-            .entry(account_id.to_string())
+            .entry(endpoint.to_string())
             .or_insert(client)
             .clone()
     }
 
-    /// Creates a client for the `account_id`.
+    /// Creates a client for the `endpoint`.
     ///
     /// # Note
     /// - Every account's client loads the same default AWS credentials.
     /// - An R2 token belongs to one account. Only that account can be reached.
-    async fn create_client(account_id: &str) -> Client {
-        let endpoint: String = format!("https://{}.r2.cloudflarestorage.com", account_id);
-
+    async fn create_client(endpoint: &str) -> Client {
         let config: Config = aws_sdk_s3::config::Builder::from(
             &aws_config::load_defaults(BehaviorVersion::latest()).await,
         )
@@ -171,17 +177,30 @@ mod tests {
 
     #[test]
     fn parse_parts() {
-        let path: &str = "https://account.r2.cloudflarestorage.com/bucket/folder/file.txt";
-        let parts: Option<(&str, &str, &str)> = R2Path::parse_parts(path);
-        assert_eq!(parts, Some(("account", "bucket", "folder/file.txt")));
-
-        let path: &str = "https://account.r2.cloudflarestorage.com/bucket/";
-        assert_eq!(R2Path::parse_parts(path), Some(("account", "bucket", "")));
+        let endpoint: &str = "https://account.r2.cloudflarestorage.com";
+        let eu_endpoint: &str = "https://account.eu.r2.cloudflarestorage.com";
+        let test_cases: [(&str, (&str, &str, &str)); 3] = [
+            (
+                "https://account.r2.cloudflarestorage.com/bucket/folder/file.txt",
+                (endpoint, "bucket", "folder/file.txt"),
+            ),
+            (
+                "https://account.r2.cloudflarestorage.com/bucket/",
+                (endpoint, "bucket", ""),
+            ),
+            (
+                "https://account.eu.r2.cloudflarestorage.com/bucket/file.txt",
+                (eu_endpoint, "bucket", "file.txt"),
+            ),
+        ];
+        for (path, expected) in test_cases {
+            assert_eq!(R2Path::parse_parts(path), Some(expected), "{path}");
+        }
     }
 
     #[test]
     fn parse_parts_not_r2() {
-        let paths: [&str; 8] = [
+        let paths: [&str; 12] = [
             // The bucket must end with a slash.
             "https://account.r2.cloudflarestorage.com/bucket",
             "https://account.example.com/bucket/",
@@ -190,6 +209,11 @@ mod tests {
             // The account id must not name another host.
             "https://evil/x.r2.cloudflarestorage.com/bucket/",
             "https://.r2.cloudflarestorage.com/bucket/",
+            // The jurisdiction must be one label of letters and digits.
+            "https://account.eu.x.r2.cloudflarestorage.com/bucket/",
+            "https://account..r2.cloudflarestorage.com/bucket/",
+            "https://account.e-u.r2.cloudflarestorage.com/bucket/",
+            "https://.eu.r2.cloudflarestorage.com/bucket/",
             // The bucket must be a valid R2 bucket name.
             "https://account.r2.cloudflarestorage.com/Bucket/",
             "https://account.r2.cloudflarestorage.com//",
@@ -203,6 +227,7 @@ mod tests {
     fn is_r2_url() {
         for path in [
             "https://account.r2.cloudflarestorage.com/bucket/",
+            "https://account.eu.r2.cloudflarestorage.com/bucket/",
             "https://account.r2.cloudflarestorage.com/bucket",
             "https://account.r2.cloudflarestorage.com",
             "http://account.r2.cloudflarestorage.com/bucket/",

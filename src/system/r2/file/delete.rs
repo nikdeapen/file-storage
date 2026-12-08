@@ -13,7 +13,7 @@ impl<'a> R2Path<'a> {
 
     /// See `FilePath::delete`.
     async fn delete_async(self) -> Result<(), Error> {
-        let response = Self::get_client(self.account_id)
+        let response = Self::get_client(self.endpoint)
             .await
             .delete_object()
             .bucket(self.bucket)

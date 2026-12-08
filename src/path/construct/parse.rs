@@ -12,6 +12,7 @@ impl StoragePath {
     /// - A Unix path starts with `/`.
     /// - A Windows path starts with a drive like `C:\` or a UNC share like `\\server\share\`.
     /// - A Cloudflare R2 path starts with `https://{account}.r2.cloudflarestorage.com/{bucket}/`.
+    /// - A Cloudflare R2 jurisdiction like `eu` goes after the account, as in `{account}.eu.r2`.
     /// - Cloudflare R2 paths need the `r2` feature.
     ///
     /// # Errors
@@ -253,6 +254,19 @@ mod tests {
 
     #[cfg(feature = "r2")]
     #[test]
+    fn parse_r2_jurisdiction() {
+        let path: StoragePath =
+            StoragePath::parse("https://account.eu.r2.cloudflarestorage.com/bucket/file.txt")
+                .unwrap();
+        assert_eq!(
+            path.base_path(),
+            "https://account.eu.r2.cloudflarestorage.com/bucket/"
+        );
+        assert_eq!(path.relative_path(), "file.txt");
+    }
+
+    #[cfg(feature = "r2")]
+    #[test]
     fn parse_r2_bucket_without_slash() {
         let path: StoragePath =
             StoragePath::parse("https://account.r2.cloudflarestorage.com/bucket").unwrap();
@@ -276,6 +290,7 @@ mod tests {
             "https://account.r2.cloudflarestorage.com//",
             "https://account.r2.cloudflarestorage.com",
             "https://.r2.cloudflarestorage.com/bucket/",
+            "https://account.eu.x.r2.cloudflarestorage.com/bucket/",
             "http://account.r2.cloudflarestorage.com/bucket/",
         ] {
             let error: io::Error = StoragePath::parse(path).unwrap_err();

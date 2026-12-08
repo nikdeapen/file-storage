@@ -24,7 +24,7 @@ use std::io;
 /// - Once a part fails to upload, every later call returns an error.
 /// - The object is never created with a part missing. Dropping the operation aborts the upload.
 pub(crate) struct R2WriteOp {
-    account_id: String,
+    endpoint: String,
     bucket: String,
     key: String,
     upload_id: String,
@@ -88,7 +88,7 @@ impl R2WriteOp {
             ));
         }
         let body: ByteStream = ByteStream::from(Bytes::from(data));
-        let output: UploadPartOutput = R2Path::get_client(&self.account_id)
+        let output: UploadPartOutput = R2Path::get_client(&self.endpoint)
             .await
             .upload_part()
             .bucket(&self.bucket)
@@ -116,11 +116,11 @@ impl R2WriteOp {
 
     /// Creates the [R2WriteOp] by starting a multipart upload.
     pub(in crate::system::r2) async fn create(
-        account_id: &str,
+        endpoint: &str,
         bucket: &str,
         key: &str,
     ) -> Result<Self, io::Error> {
-        let response = R2Path::get_client(account_id)
+        let response = R2Path::get_client(endpoint)
             .await
             .create_multipart_upload()
             .bucket(bucket)
@@ -135,7 +135,7 @@ impl R2WriteOp {
             .to_string();
 
         Ok(Self {
-            account_id: account_id.to_string(),
+            endpoint: endpoint.to_string(),
             bucket: bucket.to_string(),
             key: key.to_string(),
             upload_id,
@@ -177,7 +177,7 @@ impl R2WriteOp {
         let upload: CompletedMultipartUpload = CompletedMultipartUpload::builder()
             .set_parts(Some(parts))
             .build();
-        let result = R2Path::get_client(&self.account_id)
+        let result = R2Path::get_client(&self.endpoint)
             .await
             .complete_multipart_upload()
             .bucket(&self.bucket)
@@ -236,12 +236,12 @@ impl Drop for R2WriteOp {
         if self.completed {
             return;
         }
-        let account_id: String = std::mem::take(&mut self.account_id);
+        let endpoint: String = std::mem::take(&mut self.endpoint);
         let bucket: String = std::mem::take(&mut self.bucket);
         let key: String = std::mem::take(&mut self.key);
         let upload_id: String = std::mem::take(&mut self.upload_id);
         let abort = async move {
-            let _result = R2Path::get_client(&account_id)
+            let _result = R2Path::get_client(&endpoint)
                 .await
                 .abort_multipart_upload()
                 .bucket(&bucket)
@@ -270,7 +270,7 @@ mod tests {
     /// - It is marked completed so dropping it does not abort an upload.
     fn offline_op() -> R2WriteOp {
         R2WriteOp {
-            account_id: String::default(),
+            endpoint: String::default(),
             bucket: String::default(),
             key: String::default(),
             upload_id: String::default(),

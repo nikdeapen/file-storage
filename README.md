@@ -26,7 +26,8 @@ Paths are parsed with `StoragePath::parse(path)`. The path format determines the
 - A path starting with a drive like `C:\`, or a UNC path like `\\server\share\`, is a local Windows
   path. Verbatim and device paths like `\\?\C:\` and `\\.\COM1` are not supported.
 - A URL like `https://{account_id}.r2.cloudflarestorage.com/{bucket}/` is a Cloudflare R2 path. It
-  needs the `r2` feature.
+  needs the `r2` feature. A jurisdiction goes after the account id, like
+  `https://{account_id}.eu.r2.cloudflarestorage.com/{bucket}/`.
 
 A UNC share or an R2 bucket written without its last separator gets one. `\\server\share` parses
 as `\\server\share\`. An incomplete or invalid Windows path fails with `InvalidInput`. So does an

@@ -17,7 +17,7 @@ impl<'a> R2Path<'a> {
     /// # Note
     /// - R2 answers HEAD for a missing bucket with the same 404 as a missing key. Both are `false`.
     pub(in crate::system::r2) async fn has_file(self, operation: Operation) -> Result<bool, Error> {
-        let response = Self::get_client(self.account_id)
+        let response = Self::get_client(self.endpoint)
             .await
             .head_object()
             .bucket(self.bucket)
