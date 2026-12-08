@@ -8,16 +8,22 @@ env:
 jobs:
   build:
     name: Build (${{ matrix.name }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: no features
+            os: ubuntu-latest
             features: ""
           - name: r2
+            os: ubuntu-latest
             features: "--features r2"
           - name: all features
+            os: ubuntu-latest
+            features: "--all-features"
+          - name: windows
+            os: windows-latest
             features: "--all-features"
     steps:
       - name: Git Checkout
