@@ -59,6 +59,7 @@ object or client needs to be created or managed.
 `FilePath` supports these operations.
 
 - `exists`
+- `metadata`
 - `read`, `read_as_string`, `read_to_string`, `read_as_vec` and `read_to_vec`
 - `write`, `write_data`, `write_empty` and `write_with_headers`
 - `overwrite_with_headers`
