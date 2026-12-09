@@ -85,8 +85,9 @@ with `WriteOp::set_headers`, and `copy_to` copies them.
 or versions.
 
 `overwrite_with_headers_if_unchanged` overwrites a file only if it is still at a version. The check
-and the write are one atomic step on Cloudflare R2. Get the version from `ReadOp::version`, so it is
-the version of the data that was read. Local files fail with `UnsupportedOperation`.
+and the write are one atomic step on Cloudflare R2. It returns the new version for the next one. Get
+the version from `ReadOp::version`, so it is the version of the data that was read. Local files fail
+with `UnsupportedOperation`.
 
 `copy_to` creates its target like `write` does. `move_to` is atomic. It only moves a file within one
 local file system and fails with `UnsupportedOperation` anywhere else. `move_to_non_atomic` copies

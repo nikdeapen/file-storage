@@ -66,7 +66,7 @@ impl<'a> R2Path<'a> {
         data: &[u8],
         headers: &Headers,
         version: &FileVersion,
-    ) -> Result<bool, Error> {
+    ) -> Result<Option<FileVersion>, Error> {
         RUNTIME.block_on(self.overwrite_with_headers_if_unchanged_async(data, headers, version))
     }
 
@@ -74,22 +74,30 @@ impl<'a> R2Path<'a> {
     ///
     /// # Note
     /// - R2 answers a changed file with `PreconditionFailed` and a deleted one with `NoSuchKey`.
+    /// - The new version is the ETag R2 answers a write with.
     async fn overwrite_with_headers_if_unchanged_async(
         self,
         data: &[u8],
         headers: &Headers,
         version: &FileVersion,
-    ) -> Result<bool, Error> {
+    ) -> Result<Option<FileVersion>, Error> {
         let request: PutObjectFluentBuilder = self
             .put_request(data, headers)
             .await
             .if_match(version.as_str());
         match request.send().await {
-            Ok(_output) => Ok(true),
+            Ok(output) => match output.e_tag() {
+                Some(e_tag) => Ok(Some(FileVersion::new(e_tag))),
+                None => Err(Error::from_message(
+                    self.path.clone(),
+                    Write,
+                    "R2 sent no version for the write",
+                )),
+            },
             Err(SdkError::ServiceError(error))
                 if matches!(error.err().code(), Some("PreconditionFailed" | "NoSuchKey")) =>
             {
-                Ok(false)
+                Ok(None)
             }
             Err(error) => Err(self.sdk_error(Write, error)),
         }

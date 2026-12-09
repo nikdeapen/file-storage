@@ -319,17 +319,27 @@ fn overwrite_if_unchanged(file: &FilePath) -> Result<(), Box<dyn Error>> {
     let version: FileVersion = file.metadata()?.version().ok_or("no version")?.clone();
     assert_eq!(file.read()?.version(), Some(&version));
 
-    assert!(file.overwrite_with_headers_if_unchanged("second", &headers, &version)?);
+    let second: Option<FileVersion> =
+        file.overwrite_with_headers_if_unchanged("second", &headers, &version)?;
+    let second: FileVersion = second.ok_or("the unchanged file was not overwritten")?;
+    assert_ne!(second, version);
+    assert_eq!(file.metadata()?.version(), Some(&second));
     assert_eq!(file.read_as_string()?, "second");
 
     // The first version is stale now. R2 must refuse it.
-    assert!(!file.overwrite_with_headers_if_unchanged("third", &headers, &version)?);
+    let stale = file.overwrite_with_headers_if_unchanged("third", &headers, &version)?;
+    assert_eq!(stale, None);
     assert_eq!(file.read_as_string()?, "second");
 
+    // The returned version works for the next overwrite.
+    let third = file.overwrite_with_headers_if_unchanged("third", &headers, &second)?;
+    let third: FileVersion = third.ok_or("the returned version was refused")?;
+    assert_eq!(file.read_as_string()?, "third");
+
     // A deleted file has changed too.
-    let version: FileVersion = file.metadata()?.version().ok_or("no version")?.clone();
     file.delete()?;
-    assert!(!file.overwrite_with_headers_if_unchanged("third", &headers, &version)?);
+    let deleted = file.overwrite_with_headers_if_unchanged("fourth", &headers, &third)?;
+    assert_eq!(deleted, None);
     assert!(!file.exists()?);
 
     Ok(())
