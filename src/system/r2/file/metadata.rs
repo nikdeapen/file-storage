@@ -2,7 +2,7 @@ use crate::system::r2::r2_path::RUNTIME;
 use crate::system::r2::R2Headers;
 use crate::system::R2Path;
 use crate::Operation::Metadata;
-use crate::{Error, FileMetadata};
+use crate::{Error, FileMetadata, FileVersion};
 use aws_sdk_s3::operation::head_object::HeadObjectOutput;
 use std::time::SystemTime;
 
@@ -32,6 +32,7 @@ impl<'a> R2Path<'a> {
             content_language: output.content_language().map(String::from),
             metadata: output.metadata().cloned(),
         };
-        FileMetadata::new(size, last_modified, headers.to_headers())
+        let version: Option<FileVersion> = output.e_tag().map(FileVersion::new);
+        FileMetadata::new(size, last_modified, headers.to_headers(), version)
     }
 }

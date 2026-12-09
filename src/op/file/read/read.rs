@@ -42,7 +42,7 @@ impl FilePath {
         if let Some(path) = R2Path::new(self.path()) {
             return path.read_if_exists().map(|op| {
                 op.map(|op| ReadOp {
-                    inner: ReadOpInner::R2(op),
+                    inner: ReadOpInner::R2(Box::new(op)),
                 })
             });
         }
