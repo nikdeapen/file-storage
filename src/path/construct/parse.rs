@@ -11,13 +11,15 @@ impl StoragePath {
     /// # Formats
     /// - A Unix path starts with `/`.
     /// - A Windows path starts with a drive like `C:\` or a UNC share like `\\server\share\`.
+    /// - A verbatim or device Windows path starts like `\\?\C:\` or `\\.\C:\`.
     /// - A Cloudflare R2 path starts with `https://{account}.r2.cloudflarestorage.com/{bucket}/`.
     /// - A Cloudflare R2 jurisdiction like `eu` goes after the account, as in `{account}.eu.r2`.
     /// - Cloudflare R2 paths need the `r2` feature.
     ///
     /// # Errors
     /// - A path in none of these formats fails with `Unsupported`.
-    /// - A Windows path that is incomplete, verbatim or a device path fails with `InvalidInput`.
+    /// - An incomplete Windows path fails with `InvalidInput`.
+    /// - So does a bare Windows device like `\\.\COM1`.
     /// - With the `r2` feature, an invalid URL on the R2 host fails with `InvalidInput`.
     pub fn parse<S>(path: S) -> Result<Self, io::Error>
     where
@@ -61,7 +63,6 @@ impl StoragePath {
     /// # Note
     /// - A UNC base counts the share's last `\`, even when the path leaves it off.
     /// - A UNC path without a server or share has no base.
-    /// - Verbatim `\\?\` and device `\\.\` paths have no base. A `/` in them is not a separator.
     fn windows_base_len(path: &str) -> Option<usize> {
         let bytes: &[u8] = path.as_bytes();
 
@@ -74,13 +75,41 @@ impl StoragePath {
             return Some(3);
         }
 
+        // A verbatim path like `\\?\C:\` or a device path like `\\.\C:\` has a prefix of 4 bytes.
+        let rest: &str = path.strip_prefix("\\\\")?;
+        if let Some(rest) = rest
+            .strip_prefix("?\\")
+            .or_else(|| rest.strip_prefix(".\\"))
+        {
+            return Self::verbatim_base_len(rest).map(|len| 4 + len);
+        }
+
         // A UNC path like `\\server\share\` has a base up to and including the share's separator.
-        let (server, rest) = path.strip_prefix("\\\\")?.split_once('\\')?;
+        Self::unc_base_len(rest).map(|len| 2 + len)
+    }
+
+    /// Gets the base length of a UNC `path` after its `\\`.
+    fn unc_base_len(path: &str) -> Option<usize> {
+        let (server, rest) = path.split_once('\\')?;
         let share: &str = rest.split_once('\\').map_or(rest, |(share, _)| share);
-        if server.is_empty() || share.is_empty() || server == "?" || server == "." {
+        if server.is_empty() || share.is_empty() {
             return None;
         }
-        Some(2 + server.len() + 1 + share.len() + 1)
+        Some(server.len() + 1 + share.len() + 1)
+    }
+
+    /// Gets the base length of a verbatim or device `path` after its `\\?\` or `\\.\`.
+    ///
+    /// # Note
+    /// - The base is the first component and its `\`, like `C:\` or `Volume{...}\`.
+    /// - A `UNC` component is followed by a server and share, like `UNC\server\share\`.
+    /// - A component without its `\` is a device, like `COM1` or the volume `C:`. It has no base.
+    fn verbatim_base_len(path: &str) -> Option<usize> {
+        let (component, rest) = path.split_once('\\')?;
+        if component.eq_ignore_ascii_case("UNC") {
+            return Self::unc_base_len(rest).map(|len| component.len() + 1 + len);
+        }
+        (!component.is_empty()).then_some(component.len() + 1)
     }
 
     /// Parses a Cloudflare R2 path.
@@ -210,12 +239,64 @@ mod tests {
     }
 
     #[test]
-    fn parse_verbatim_and_device_paths_are_err() {
+    fn parse_verbatim_and_device_paths() {
+        let volume: &str = "\\\\?\\Volume{b75e2c83-0000-0000-0000-602f00000000}\\";
+        let test_cases: [(&str, (&str, &str)); 7] = [
+            (
+                "\\\\?\\C:\\file.txt",
+                ("\\\\?\\C:\\file.txt", "\\\\?\\C:\\"),
+            ),
+            (
+                "\\\\?\\C:/a/file.txt",
+                ("\\\\?\\C:\\a\\file.txt", "\\\\?\\C:\\"),
+            ),
+            (
+                "\\\\.\\C:\\file.txt",
+                ("\\\\.\\C:\\file.txt", "\\\\.\\C:\\"),
+            ),
+            (
+                "\\\\?\\UNC\\server\\share\\file.txt",
+                (
+                    "\\\\?\\UNC\\server\\share\\file.txt",
+                    "\\\\?\\UNC\\server\\share\\",
+                ),
+            ),
+            (
+                "\\\\?\\unc\\server\\share",
+                ("\\\\?\\unc\\server\\share\\", "\\\\?\\unc\\server\\share\\"),
+            ),
+            (
+                "\\\\.\\UNC\\server\\share\\file.txt",
+                (
+                    "\\\\.\\UNC\\server\\share\\file.txt",
+                    "\\\\.\\UNC\\server\\share\\",
+                ),
+            ),
+            (
+                "\\\\?\\Volume{b75e2c83-0000-0000-0000-602f00000000}\\file.txt",
+                (
+                    "\\\\?\\Volume{b75e2c83-0000-0000-0000-602f00000000}\\file.txt",
+                    volume,
+                ),
+            ),
+        ];
+        for (input, (path, base_path)) in test_cases {
+            let result: StoragePath = StoragePath::parse(input).unwrap();
+            assert_eq!(result.path(), path, "{input}");
+            assert_eq!(result.base_path(), base_path, "{input}");
+            assert_eq!(result.file_separator(), '\\', "{input}");
+        }
+    }
+
+    #[test]
+    fn parse_devices_and_incomplete_verbatim_paths_are_err() {
         for path in [
-            "\\\\?\\C:\\folder\\file.txt",
-            "\\\\?\\UNC\\server\\share\\file.txt",
             "\\\\.\\COM1",
             "\\\\./PhysicalDrive0",
+            "\\\\?\\C:",
+            "\\\\?\\\\file.txt",
+            "\\\\?\\UNC\\server",
+            "\\\\?\\UNC\\\\share\\file.txt",
         ] {
             let error: io::Error = StoragePath::parse(path).unwrap_err();
             assert_eq!(error.kind(), ErrorKind::InvalidInput, "{path}");
