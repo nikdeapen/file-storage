@@ -1,12 +1,13 @@
 //! Tests the operations on a file. Each backend's tests run them.
 
-use file_storage::{FilePath, Headers, ReadOp, Reason, WriteOp};
+use file_storage::{FileMetadata, FilePath, Headers, ReadOp, Reason, WriteOp};
 use std::error::Error;
 use std::io::{Read, Write};
 
 /// Tests the operations on the `file`.
 pub fn test_file(file: &FilePath, test_delete_if_exists: bool) -> Result<(), Box<dyn Error>> {
     exists(file)?;
+    metadata(file)?;
     delete(file, test_delete_if_exists)?;
     read(file)?;
     read_string(file)?;
@@ -41,6 +42,35 @@ fn exists(file: &FilePath) -> Result<(), Box<dyn Error>> {
     file.write_empty()?;
     assert!(file.exists()?);
 
+    Ok(())
+}
+
+/// Tests the `metadata` functions on the `file`.
+fn metadata(file: &FilePath) -> Result<(), Box<dyn Error>> {
+    file.delete()?;
+
+    assert!(file.metadata_if_exists()?.is_none());
+    let reason: Reason = file.metadata().unwrap_err().reason();
+    assert_eq!(reason, Reason::FileNotFound);
+
+    let headers: Headers = Headers::new()
+        .with_header("Content-Type", "text/plain")
+        .with_header("X-Custom", "value");
+    file.write_with_headers("data", &headers)?;
+    let metadata: FileMetadata = file.metadata()?;
+    assert_eq!(metadata.size(), 4);
+    assert!(metadata.last_modified().is_some());
+    assert_eq!(file.metadata_if_exists()?.as_ref(), Some(&metadata));
+
+    // Local files keep no headers.
+    if file.is_local_path() {
+        assert!(metadata.headers().is_empty());
+    } else {
+        assert_eq!(metadata.headers().get("Content-Type"), Some("text/plain"));
+        assert_eq!(metadata.headers().get("X-Custom"), Some("value"));
+    }
+
+    file.delete()?;
     Ok(())
 }
 

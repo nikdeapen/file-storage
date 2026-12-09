@@ -14,7 +14,6 @@
 
 - Add `copy_to` to copy a file across backends.
 - Add `move_to` to move or rename a file.
-- Add file metadata, such as the size, last modified time and content type.
 - Add folder creation.
 - Add folder listing.
 - Add `exists` for folders.

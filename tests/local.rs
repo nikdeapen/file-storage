@@ -210,6 +210,11 @@ mod tests {
         folder.clone_append("a/b").to_file()?.write_empty()?;
 
         assert!(!folder.clone_append("a").to_file()?.exists()?);
+        assert!(folder
+            .clone_append("a")
+            .to_file()?
+            .metadata_if_exists()?
+            .is_none());
 
         remove(&folder)
     }

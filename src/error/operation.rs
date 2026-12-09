@@ -8,6 +8,9 @@ pub enum Operation {
     /// Checks if a file exists.
     Exists,
 
+    /// Gets the metadata of a file.
+    Metadata,
+
     /// Reads a file.
     Read,
 
@@ -31,6 +34,7 @@ impl Display for Operation {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         let s: &str = match self {
             Operation::Exists => "exists",
+            Operation::Metadata => "metadata",
             Operation::Read => "read",
             Operation::Write => "write",
             Operation::Delete => "delete",
@@ -50,6 +54,7 @@ mod tests {
     fn display() {
         for (operation, expected) in [
             (Operation::Exists, "exists"),
+            (Operation::Metadata, "metadata"),
             (Operation::Read, "read"),
             (Operation::Write, "write"),
             (Operation::Delete, "delete"),

@@ -3,6 +3,7 @@ use crate::system::R2Path;
 use crate::Operation::Exists;
 use crate::{Error, Operation};
 use aws_sdk_s3::error::SdkError;
+use aws_sdk_s3::operation::head_object::HeadObjectOutput;
 
 impl<'a> R2Path<'a> {
     //! Exists
@@ -17,6 +18,17 @@ impl<'a> R2Path<'a> {
     /// # Note
     /// - R2 answers HEAD for a missing bucket with the same 404 as a missing key. Both are `false`.
     pub(in crate::system::r2) async fn has_file(self, operation: Operation) -> Result<bool, Error> {
+        Ok(self.head_object(operation).await?.is_some())
+    }
+
+    /// Sends a HEAD for the file, as part of the `operation`.
+    ///
+    /// # Note
+    /// - It is `None` for a missing file or bucket. R2 answers both with the same 404.
+    pub(in crate::system::r2) async fn head_object(
+        self,
+        operation: Operation,
+    ) -> Result<Option<HeadObjectOutput>, Error> {
         let response = Self::get_client(self.endpoint)
             .await
             .head_object()
@@ -25,8 +37,8 @@ impl<'a> R2Path<'a> {
             .send()
             .await;
         match response {
-            Ok(_response) => Ok(true),
-            Err(SdkError::ServiceError(e)) if e.err().is_not_found() => Ok(false),
+            Ok(output) => Ok(Some(output)),
+            Err(SdkError::ServiceError(e)) if e.err().is_not_found() => Ok(None),
             Err(error) => Err(self.sdk_error(operation, error)),
         }
     }

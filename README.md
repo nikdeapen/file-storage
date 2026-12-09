@@ -77,6 +77,8 @@ file first, `close` fails with `FileAlreadyExists`.
 `write_with_headers` and `overwrite_with_headers` take `Headers`, such as `Content-Type`. Cloudflare
 R2 stores them with the object. The local file system ignores them.
 
+`metadata` gets a file's size, last-modified time and headers. Local files have no headers.
+
 ## Errors
 
 Every operation returns an `Error`. It holds the path, the `Operation`, a `Reason` and sometimes an
