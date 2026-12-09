@@ -13,3 +13,6 @@ mod util;
 use system::*;
 
 mod system;
+
+#[cfg(feature = "r2")]
+pub mod r2;

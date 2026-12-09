@@ -2,7 +2,6 @@
 
 ## Cloudflare R2
 
-- Load per-account credentials, since every account's client loads the default AWS credentials.
 - Raise the ~48.8 GiB cap of a streaming write with a size hint or bigger parts.
 
 ## Path

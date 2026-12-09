@@ -60,4 +60,4 @@ jobs:
           toolchain: stable
       # The token only reaches the test bucket. R2 denies a missing bucket instead of reporting it.
       - name: Test
-        run: cargo test --features r2 --test r2 --verbose -- --ignored --skip a_missing_bucket_is_an_error
+        run: cargo test --features r2 --test r2 --test r2_credentials --verbose -- --ignored --skip a_missing_bucket_is_an_error
