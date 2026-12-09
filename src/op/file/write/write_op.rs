@@ -2,7 +2,7 @@ use crate::Operation;
 #[cfg(feature = "r2")]
 use crate::R2WriteOp;
 use crate::Reason::FileAlreadyExists;
-use crate::{Error, FilePath, LocalWriteOp};
+use crate::{Error, FilePath, Headers, LocalWriteOp};
 use std::fmt::{Debug, Formatter};
 use std::io;
 
@@ -67,6 +67,32 @@ impl io::Write for WriteOp {
             #[cfg(feature = "r2")]
             WriteOpInner::R2(op) => op.flush(),
         }
+    }
+}
+
+impl WriteOp {
+    //! Headers
+
+    /// Sets the headers of the file.
+    ///
+    /// # Note
+    /// - Set them before writing. They are ignored once data has been written.
+    /// - Cloudflare R2 stores them with the object. Local writes ignore them. See `Headers`.
+    pub fn set_headers(&mut self, headers: &Headers) {
+        match &mut self.inner {
+            WriteOpInner::Local(_) => {
+                let _ = headers;
+            }
+            #[cfg(feature = "r2")]
+            WriteOpInner::R2(op) => op.set_headers(headers),
+        }
+    }
+
+    /// Sets the headers of the file. See `set_headers`.
+    #[must_use]
+    pub fn with_headers(mut self, headers: &Headers) -> Self {
+        self.set_headers(headers);
+        self
     }
 }
 

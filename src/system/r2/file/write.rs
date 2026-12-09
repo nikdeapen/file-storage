@@ -1,4 +1,5 @@
 use crate::system::r2::r2_path::RUNTIME;
+use crate::system::r2::R2Headers;
 use crate::system::{R2Path, R2WriteOp};
 use crate::Operation::Write;
 use crate::{Error, Headers};
@@ -32,10 +33,7 @@ impl<'a> R2Path<'a> {
         if self.has_file(Write).await? {
             return Ok(None);
         }
-        let op: R2WriteOp = R2WriteOp::create(self.endpoint, self.bucket, self.key)
-            .await
-            .map_err(|e| Error::from_source(self.path.clone(), Write, e))?;
-        Ok(Some(op))
+        Ok(Some(R2WriteOp::new(self.endpoint, self.bucket, self.key)))
     }
 }
 
@@ -94,33 +92,20 @@ impl<'a> R2Path<'a> {
     }
 
     /// Builds a `put_object` request with the `data` body and the `headers`.
-    ///
-    /// # Note
-    /// - Known headers map to their typed setters. Any others become object metadata.
     async fn put_request(self, data: &[u8], headers: &Headers) -> PutObjectFluentBuilder {
         let body: ByteStream = ByteStream::from(Bytes::copy_from_slice(data));
-        let mut request: PutObjectFluentBuilder = Self::get_client(self.endpoint)
+        let headers: R2Headers = R2Headers::from(headers);
+        Self::get_client(self.endpoint)
             .await
             .put_object()
             .bucket(self.bucket)
             .key(self.key)
-            .body(body);
-        for (name, value) in headers.iter() {
-            let is = |known: &str| name.eq_ignore_ascii_case(known);
-            request = if is("content-type") {
-                request.content_type(value)
-            } else if is("cache-control") {
-                request.cache_control(value)
-            } else if is("content-encoding") {
-                request.content_encoding(value)
-            } else if is("content-disposition") {
-                request.content_disposition(value)
-            } else if is("content-language") {
-                request.content_language(value)
-            } else {
-                request.metadata(name, value)
-            };
-        }
-        request
+            .body(body)
+            .set_content_type(headers.content_type)
+            .set_cache_control(headers.cache_control)
+            .set_content_encoding(headers.content_encoding)
+            .set_content_disposition(headers.content_disposition)
+            .set_content_language(headers.content_language)
+            .set_metadata(headers.metadata)
     }
 }

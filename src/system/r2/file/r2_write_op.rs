@@ -1,6 +1,7 @@
 use crate::system::r2::r2_path::RUNTIME;
-use crate::system::r2::sdk_message;
+use crate::system::r2::{sdk_message, R2Headers};
 use crate::system::R2Path;
+use crate::Headers;
 use aws_sdk_s3::error::ProvideErrorMetadata;
 use aws_sdk_s3::operation::upload_part::UploadPartOutput;
 use aws_sdk_s3::primitives::ByteStream;
@@ -16,6 +17,10 @@ use std::io;
 /// - An object can hold at most `MAX_PARTS` parts.
 /// - Writing past that returns an error and marks the operation as failed.
 ///
+/// # Upload
+/// - The multipart upload starts with the first part, or at `close` for a small file.
+/// - Headers set before writing go with it.
+///
 /// # Close
 /// - The object is only created by `close`. It is not created if the file exists by then.
 /// - A partial last part can only be sent by `close`. `flush` is not a durability point.
@@ -28,7 +33,8 @@ pub(crate) struct R2WriteOp {
     endpoint: String,
     bucket: String,
     key: String,
-    upload_id: String,
+    upload_id: Option<String>,
+    headers: Headers,
 
     /// The next part. It never holds more than `part_size` bytes.
     buffer: Vec<u8>,
@@ -92,13 +98,14 @@ impl R2WriteOp {
                 "the object is too large for a multipart upload",
             ));
         }
+        let upload_id: String = self.start_upload().await?;
         let body: ByteStream = ByteStream::from(Bytes::from(data));
         let output: UploadPartOutput = R2Path::get_client(&self.endpoint)
             .await
             .upload_part()
             .bucket(&self.bucket)
             .key(&self.key)
-            .upload_id(&self.upload_id)
+            .upload_id(upload_id)
             .part_number(self.part_number)
             .body(body)
             .send()
@@ -117,19 +124,25 @@ impl R2WriteOp {
 }
 
 impl R2WriteOp {
-    //! Construction
+    //! Start
 
-    /// Creates the [R2WriteOp] by starting a multipart upload.
-    pub(in crate::system::r2) async fn create(
-        endpoint: &str,
-        bucket: &str,
-        key: &str,
-    ) -> Result<Self, io::Error> {
-        let response = R2Path::get_client(endpoint)
+    /// Starts the multipart upload with the headers, unless it has started.
+    async fn start_upload(&mut self) -> Result<String, io::Error> {
+        if let Some(upload_id) = &self.upload_id {
+            return Ok(upload_id.clone());
+        }
+        let headers: R2Headers = R2Headers::from(&std::mem::take(&mut self.headers));
+        let response = R2Path::get_client(&self.endpoint)
             .await
             .create_multipart_upload()
-            .bucket(bucket)
-            .key(key)
+            .bucket(&self.bucket)
+            .key(&self.key)
+            .set_content_type(headers.content_type)
+            .set_cache_control(headers.cache_control)
+            .set_content_encoding(headers.content_encoding)
+            .set_content_disposition(headers.content_disposition)
+            .set_content_language(headers.content_language)
+            .set_metadata(headers.metadata)
             .send()
             .await
             .map_err(|e| io::Error::other(sdk_message(&e)))?;
@@ -138,19 +151,29 @@ impl R2WriteOp {
             .upload_id()
             .ok_or_else(|| io::Error::other("R2 sent no upload id"))?
             .to_string();
+        self.upload_id = Some(upload_id.clone());
+        Ok(upload_id)
+    }
+}
 
-        Ok(Self {
+impl R2WriteOp {
+    //! Construction
+
+    /// Creates the [R2WriteOp]. The upload starts with the first part.
+    pub(in crate::system::r2) fn new(endpoint: &str, bucket: &str, key: &str) -> Self {
+        Self {
             endpoint: endpoint.to_string(),
             bucket: bucket.to_string(),
             key: key.to_string(),
-            upload_id,
+            upload_id: None,
+            headers: Headers::new(),
             buffer: Vec::new(),
             part_size: Self::MIN_PART_SIZE,
             part_number: 1,
             completed_parts: Vec::new(),
             completed: false,
             failed: false,
-        })
+        }
     }
 }
 
@@ -170,6 +193,20 @@ impl R2WriteOp {
             .div_ceil(Self::MAX_PARTS as u64)
             .clamp(Self::MIN_PART_SIZE as u64, Self::MAX_PART_SIZE);
         self.part_size = usize::try_from(part_size).unwrap_or(usize::MAX);
+    }
+}
+
+impl R2WriteOp {
+    //! Headers
+
+    /// Sets the `headers` the object is created with.
+    ///
+    /// # Note
+    /// - It is ignored once data has been written, like the size hint.
+    pub(crate) fn set_headers(&mut self, headers: &Headers) {
+        if self.buffer.is_empty() && self.completed_parts.is_empty() {
+            self.headers = headers.clone();
+        }
     }
 }
 
@@ -198,6 +235,7 @@ impl R2WriteOp {
             self.upload_part_async(data).await?;
         }
 
+        let upload_id: String = self.start_upload().await?;
         let parts: Vec<CompletedPart> = std::mem::take(&mut self.completed_parts);
         let upload: CompletedMultipartUpload = CompletedMultipartUpload::builder()
             .set_parts(Some(parts))
@@ -207,7 +245,7 @@ impl R2WriteOp {
             .complete_multipart_upload()
             .bucket(&self.bucket)
             .key(&self.key)
-            .upload_id(&self.upload_id)
+            .upload_id(upload_id)
             .multipart_upload(upload)
             .if_none_match("*")
             .send()
@@ -261,10 +299,12 @@ impl Drop for R2WriteOp {
         if self.completed {
             return;
         }
+        let Some(upload_id) = self.upload_id.take() else {
+            return;
+        };
         let endpoint: String = std::mem::take(&mut self.endpoint);
         let bucket: String = std::mem::take(&mut self.bucket);
         let key: String = std::mem::take(&mut self.key);
-        let upload_id: String = std::mem::take(&mut self.upload_id);
         let abort = async move {
             let _result = R2Path::get_client(&endpoint)
                 .await
@@ -287,6 +327,7 @@ impl Drop for R2WriteOp {
 #[cfg(test)]
 mod tests {
     use super::R2WriteOp;
+    use crate::Headers;
     use std::io::Write;
 
     /// Creates an operation that never reaches R2.
@@ -298,7 +339,8 @@ mod tests {
             endpoint: String::default(),
             bucket: String::default(),
             key: String::default(),
-            upload_id: String::default(),
+            upload_id: None,
+            headers: Headers::default(),
             buffer: Vec::default(),
             part_size: R2WriteOp::MIN_PART_SIZE,
             part_number: 1,
@@ -352,6 +394,19 @@ mod tests {
 
         assert_eq!(op.write(&data).unwrap(), 6 * 1024 * 1024);
         assert_eq!(op.buffer.len(), op.part_size);
+    }
+
+    #[test]
+    fn headers_are_ignored_after_a_write() {
+        let headers: Headers = Headers::new().with_header("Content-Type", "text/plain");
+        let mut op: R2WriteOp = offline_op();
+        op.set_headers(&headers);
+        assert_eq!(op.headers, headers);
+
+        let mut op: R2WriteOp = offline_op();
+        op.write_all(b"data").unwrap();
+        op.set_headers(&headers);
+        assert!(op.headers.is_empty());
     }
 
     #[test]

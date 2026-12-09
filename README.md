@@ -78,7 +78,8 @@ Dropping the `WriteOp` without calling `close` discards the write. If another wr
 file first, `close` fails with `FileAlreadyExists`.
 
 `write_with_headers` and `overwrite_with_headers` take `Headers`, such as `Content-Type`. Cloudflare
-R2 stores them with the object. The local file system ignores them.
+R2 stores them with the object. The local file system ignores them. A streaming write takes them
+with `WriteOp::set_headers`, and `copy_to` copies them.
 
 `metadata` gets a file's size, last-modified time and headers. Local files have no headers.
 
