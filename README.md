@@ -118,4 +118,4 @@ Keys that end with `/` are folder markers. Listing skips them and `delete_files`
 `delete_files` on a bucket's root folder deletes every object in the bucket.
 
 A streaming write sends parts of 5 MiB. An object can hold at most 10,000 parts. That is about
-48.8 GiB.
+48.8 GiB. `WriteOp::set_size_hint` makes the parts big enough for the expected size.

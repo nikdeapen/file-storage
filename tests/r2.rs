@@ -77,6 +77,23 @@ mod tests {
 
     #[test]
     #[ignore]
+    fn large_write_with_size_hint() -> Result<(), Box<dyn Error>> {
+        let folder: FolderPath = test_folder("large-write-size-hint")?;
+        let file: FilePath = folder.clone_append("large.file").to_file()?;
+
+        // The hint makes parts of 6 MiB, so this spans three parts of 6, 6 and 1 MiB.
+        let data: Vec<u8> = (0..13 * 1024 * 1024).map(|i| (i % 251) as u8).collect();
+        let mut write: WriteOp = file.write()?.with_size_hint(10_000 * 6 * 1024 * 1024);
+        write.write_all(&data)?;
+        write.close()?;
+        assert_eq!(file.read_as_vec()?, data);
+
+        folder.delete_files()?;
+        Ok(())
+    }
+
+    #[test]
+    #[ignore]
     fn folder() -> Result<(), Box<dyn Error>> {
         let folder: FolderPath = test_folder("folder")?;
 
