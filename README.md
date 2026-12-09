@@ -104,9 +104,9 @@ data.
 
 ## Cloudflare R2
 
-R2 clients load the default AWS credentials, such as `AWS_ACCESS_KEY_ID` and
-`AWS_SECRET_ACCESS_KEY`. An R2 token belongs to one account. A process can only reach that one
-account.
+An account's credentials are set with `r2::set_credentials`. They are the S3 keys of an R2 API
+token. An account without them uses the default AWS credentials, such as `AWS_ACCESS_KEY_ID` and
+`AWS_SECRET_ACCESS_KEY`.
 
 R2 operations block on an internal tokio runtime. Calling one from inside an async runtime panics.
 

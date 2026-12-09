@@ -1,14 +1,23 @@
 use crate::system::r2::sdk_message;
 use crate::{Error, Operation, StoragePath};
 use aws_config::{BehaviorVersion, Region};
+use aws_sdk_s3::config::Credentials;
 use aws_sdk_s3::error::ProvideErrorMetadata;
-use aws_sdk_s3::{Client, Config};
+use aws_sdk_s3::Client;
 use dashmap::DashMap;
 use std::sync::LazyLock;
 use tokio::runtime::{Builder, Runtime};
 
-/// The global Cloudflare R2 `Client` map. `(endpoint -> client)`.
-static R2_CLIENTS: LazyLock<DashMap<String, Client>> = LazyLock::new(DashMap::new);
+/// The credentials set for each Cloudflare R2 account. `(account_id -> credentials)`.
+static R2_CREDENTIALS: LazyLock<DashMap<String, Credentials>> = LazyLock::new(DashMap::new);
+
+/// The global Cloudflare R2 `Client` map. `(endpoint -> (credentials, client))`.
+///
+/// # Note
+/// - The credentials are the ones set for the account when the client was made.
+/// - They are `None` for a client with the default AWS credentials.
+static R2_CLIENTS: LazyLock<DashMap<String, (Option<Credentials>, Client)>> =
+    LazyLock::new(DashMap::new);
 
 /// Runs the SDK's async calls behind the sync API.
 pub(in crate::system::r2) static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
@@ -130,32 +139,53 @@ impl<'a> R2Path<'a> {
 impl<'a> R2Path<'a> {
     //! Client
 
+    /// Sets the credentials of the `account_id`.
+    pub(crate) fn set_credentials(account_id: &str, access_key_id: &str, secret_access_key: &str) {
+        let credentials: Credentials =
+            Credentials::new(access_key_id, secret_access_key, None, None, "file-storage");
+        R2_CREDENTIALS.insert(account_id.to_string(), credentials);
+    }
+
+    /// Gets the credentials set for the account of the `endpoint`.
+    fn credentials(endpoint: &str) -> Option<Credentials> {
+        let host: &str = endpoint.strip_prefix(Self::HTTPS_PREFIX)?;
+        let account_id: &str = host.split_once('.')?.0;
+        R2_CREDENTIALS
+            .get(account_id)
+            .map(|entry| entry.value().clone())
+    }
+
     /// Gets the client for the `endpoint`.
+    ///
+    /// # Note
+    /// - A client is made again once its account's credentials change.
     pub(crate) async fn get_client(endpoint: &str) -> Client {
-        if let Some(client) = R2_CLIENTS.get(endpoint) {
-            return client.value().clone();
+        let credentials: Option<Credentials> = Self::credentials(endpoint);
+        if let Some(entry) = R2_CLIENTS.get(endpoint) {
+            let (client_credentials, client) = entry.value();
+            if *client_credentials == credentials {
+                return client.clone();
+            }
         }
-        let client: Client = Self::create_client(endpoint).await;
-        R2_CLIENTS
-            .entry(endpoint.to_string())
-            .or_insert(client)
-            .clone()
+        let client: Client = Self::create_client(endpoint, credentials.clone()).await;
+        R2_CLIENTS.insert(endpoint.to_string(), (credentials, client.clone()));
+        client
     }
 
     /// Creates a client for the `endpoint`.
     ///
     /// # Note
-    /// - Every account's client loads the same default AWS credentials.
-    /// - An R2 token belongs to one account. Only that account can be reached.
-    async fn create_client(endpoint: &str) -> Client {
-        let config: Config = aws_sdk_s3::config::Builder::from(
+    /// - Without `credentials` it loads the default AWS credentials.
+    async fn create_client(endpoint: &str, credentials: Option<Credentials>) -> Client {
+        let mut builder: aws_sdk_s3::config::Builder = aws_sdk_s3::config::Builder::from(
             &aws_config::load_defaults(BehaviorVersion::latest()).await,
         )
         .endpoint_url(endpoint)
-        .region(Region::new("auto"))
-        .build();
-
-        Client::from_conf(config)
+        .region(Region::new("auto"));
+        if let Some(credentials) = credentials {
+            builder = builder.credentials_provider(credentials);
+        }
+        Client::from_conf(builder.build())
     }
 }
 
@@ -244,6 +274,23 @@ mod tests {
             "",
         ] {
             assert!(!R2Path::is_r2_url(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn credentials() {
+        R2Path::set_credentials("credentialstest", "key", "secret");
+        let test_cases: [(&str, bool); 3] = [
+            ("https://credentialstest.r2.cloudflarestorage.com", true),
+            ("https://credentialstest.eu.r2.cloudflarestorage.com", true),
+            ("https://other.r2.cloudflarestorage.com", false),
+        ];
+        for (endpoint, expected) in test_cases {
+            assert_eq!(
+                R2Path::credentials(endpoint).is_some(),
+                expected,
+                "{endpoint}"
+            );
         }
     }
 
