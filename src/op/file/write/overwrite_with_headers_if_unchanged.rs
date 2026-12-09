@@ -10,8 +10,9 @@ impl FilePath {
     /// Overwrites the file like `overwrite_with_headers`, if it is still at the `version`.
     ///
     /// # Atomic
-    /// - The check and the write are one step. A change in between makes it `false`.
-    /// - It is `false` if the file changed or was deleted since the `version`.
+    /// - The check and the write are one step. A change in between makes it `None`.
+    /// - It is `None` if the file changed or was deleted since the `version`.
+    /// - Otherwise it is the new version, for the next overwrite.
     /// - Get the version from the read with `ReadOp::version`, or before it with `metadata`.
     ///
     /// # Note
@@ -22,7 +23,7 @@ impl FilePath {
         data: D,
         headers: &Headers,
         version: &FileVersion,
-    ) -> Result<bool, Error>
+    ) -> Result<Option<FileVersion>, Error>
     where
         D: AsRef<[u8]>,
     {
