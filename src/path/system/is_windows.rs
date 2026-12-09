@@ -14,6 +14,7 @@ impl StoragePath {
     /// # Note
     /// - A drive letter path starts like `C:\` or `C:/`.
     /// - A UNC path starts like `\\server`.
+    /// - A verbatim or device path starts like `\\?\` or `\\.\`.
     /// - It only checks how the path starts. `parse` can still reject it.
     pub fn is_windows_path_str<S>(path: S) -> bool
     where
@@ -57,7 +58,7 @@ mod tests {
 
     #[test]
     fn is_windows_path_str_does_not_validate() {
-        for path in ["\\\\server", "\\\\?\\C:\\folder", "\\\\/server"] {
+        for path in ["\\\\server", "\\\\.\\COM1", "\\\\/server"] {
             assert!(StoragePath::is_windows_path_str(path), "{path}");
             assert!(StoragePath::parse(path).is_err(), "{path}");
         }

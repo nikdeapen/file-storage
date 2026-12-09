@@ -55,6 +55,24 @@ mod tests {
         remove(&folder)
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn verbatim_paths() -> Result<(), Box<dyn Error>> {
+        // On Windows, `canonicalize` gives a verbatim path like `\\?\C:\`.
+        let folder: FolderPath = FolderPath::temp()?;
+        std::fs::create_dir(folder.as_str())?;
+        let real: std::path::PathBuf = std::fs::canonicalize(folder.as_str())?;
+        let real: &str = real.to_str().ok_or("the path is not UTF-8")?;
+        let verbatim: FolderPath = StoragePath::parse(real)?.make_folder();
+        assert!(verbatim.as_str().starts_with("\\\\?\\"), "{verbatim}");
+
+        file_util::test_file(&verbatim.clone_append("file").to_file()?, true)?;
+        folder_util::list_files(&verbatim)?;
+        folder_util::delete_files(&verbatim)?;
+
+        remove(&folder)
+    }
+
     #[test]
     fn path_under_a_file_does_not_exist() -> Result<(), Box<dyn Error>> {
         let file: FilePath = FilePath::temp()?;
