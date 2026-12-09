@@ -59,6 +59,7 @@ object or client needs to be created or managed.
 `FilePath` supports these operations.
 
 - `exists`
+- `metadata`
 - `read`, `read_as_string`, `read_to_string`, `read_as_vec` and `read_to_vec`
 - `write`, `write_data`, `write_empty` and `write_with_headers`
 - `overwrite_with_headers`
@@ -76,6 +77,8 @@ file first, `close` fails with `FileAlreadyExists`.
 
 `write_with_headers` and `overwrite_with_headers` take `Headers`, such as `Content-Type`. Cloudflare
 R2 stores them with the object. The local file system ignores them.
+
+`metadata` gets a file's size, last-modified time and headers. Local files have no headers.
 
 ## Errors
 

@@ -6,5 +6,6 @@ mod r2_write_op;
 
 mod delete;
 mod exists;
+mod metadata;
 mod read;
 mod write;
