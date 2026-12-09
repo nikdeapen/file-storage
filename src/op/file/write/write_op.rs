@@ -22,7 +22,7 @@ use std::io;
 ///
 /// # Cloudflare R2
 /// - `write` may take only part of the buffer. Use `write_all` to write everything.
-/// - An object can hold at most about 48.8 GiB.
+/// - Without a size hint, an object can hold at most about 48.8 GiB. See `set_size_hint`.
 pub struct WriteOp {
     /// The file being written.
     pub(in crate::op) file: FilePath,
@@ -67,6 +67,33 @@ impl io::Write for WriteOp {
             #[cfg(feature = "r2")]
             WriteOpInner::R2(op) => op.flush(),
         }
+    }
+}
+
+impl WriteOp {
+    //! Size Hint
+
+    /// Sets the expected size of the file in bytes.
+    ///
+    /// # Note
+    /// - Set it before writing. It is ignored once data has been written.
+    /// - Cloudflare R2 picks its part size from it, so an object can grow past about 48.8 GiB.
+    /// - Local writes ignore it.
+    pub fn set_size_hint(&mut self, size: u64) {
+        match &mut self.inner {
+            WriteOpInner::Local(_) => {
+                let _ = size;
+            }
+            #[cfg(feature = "r2")]
+            WriteOpInner::R2(op) => op.set_size_hint(size),
+        }
+    }
+
+    /// Sets the expected size of the file in bytes. See `set_size_hint`.
+    #[must_use]
+    pub fn with_size_hint(mut self, size: u64) -> Self {
+        self.set_size_hint(size);
+        self
     }
 }
 

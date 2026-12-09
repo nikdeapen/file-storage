@@ -11,7 +11,8 @@ use std::io;
 /// An R2 write operation.
 ///
 /// # Size
-/// - Every part but the last holds `MIN_PART_SIZE` bytes. R2 needs them to be the same size.
+/// - Every part but the last holds `part_size` bytes. R2 needs them to be the same size.
+/// - The part size is `MIN_PART_SIZE` unless a size hint makes it bigger.
 /// - An object can hold at most `MAX_PARTS` parts.
 /// - Writing past that returns an error and marks the operation as failed.
 ///
@@ -29,9 +30,10 @@ pub(crate) struct R2WriteOp {
     key: String,
     upload_id: String,
 
-    /// The next part. It never holds more than `MIN_PART_SIZE` bytes.
+    /// The next part. It never holds more than `part_size` bytes.
     buffer: Vec<u8>,
 
+    part_size: usize,
     part_number: i32,
     completed_parts: Vec<CompletedPart>,
     completed: bool,
@@ -43,6 +45,9 @@ impl R2WriteOp {
 
     /// The minimum part size for multipart uploads.
     const MIN_PART_SIZE: usize = 5 * 1024 * 1024;
+
+    /// The maximum part size for multipart uploads.
+    const MAX_PART_SIZE: u64 = 5 * 1024 * 1024 * 1024;
 
     /// The most parts a multipart upload can hold.
     const MAX_PARTS: i32 = 10_000;
@@ -69,7 +74,7 @@ impl R2WriteOp {
     /// # Note
     /// - A failed upload marks the operation as failed. The part's data is gone with it.
     fn upload_full_part(&mut self) -> io::Result<()> {
-        if self.buffer.len() < Self::MIN_PART_SIZE {
+        if self.buffer.len() < self.part_size {
             return Ok(());
         }
         let data: Vec<u8> = std::mem::take(&mut self.buffer);
@@ -140,11 +145,31 @@ impl R2WriteOp {
             key: key.to_string(),
             upload_id,
             buffer: Vec::new(),
+            part_size: Self::MIN_PART_SIZE,
             part_number: 1,
             completed_parts: Vec::new(),
             completed: false,
             failed: false,
         })
+    }
+}
+
+impl R2WriteOp {
+    //! Size Hint
+
+    /// Sets the part size so an object of the `size` fits in `MAX_PARTS` parts.
+    ///
+    /// # Note
+    /// - It is ignored once data has been written, since every part needs the same size.
+    /// - The part size stays between `MIN_PART_SIZE` and `MAX_PART_SIZE`.
+    pub(crate) fn set_size_hint(&mut self, size: u64) {
+        if !self.buffer.is_empty() || !self.completed_parts.is_empty() {
+            return;
+        }
+        let part_size: u64 = size
+            .div_ceil(Self::MAX_PARTS as u64)
+            .clamp(Self::MIN_PART_SIZE as u64, Self::MAX_PART_SIZE);
+        self.part_size = usize::try_from(part_size).unwrap_or(usize::MAX);
     }
 }
 
@@ -203,14 +228,14 @@ impl io::Write for R2WriteOp {
     ///
     /// # Note
     /// - A full part is uploaded before taking more data. An upload error takes none of the `buf`.
-    /// - Each call takes at most `MIN_PART_SIZE` bytes. Use `write_all` to write everything.
+    /// - Each call takes at most one part. Use `write_all` to write everything.
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         self.check_not_failed()?;
         if buf.is_empty() {
             return Ok(0);
         }
         self.upload_full_part()?;
-        let len: usize = buf.len().min(Self::MIN_PART_SIZE - self.buffer.len());
+        let len: usize = buf.len().min(self.part_size - self.buffer.len());
         self.buffer.extend_from_slice(&buf[..len]);
         Ok(len)
     }
@@ -275,6 +300,7 @@ mod tests {
             key: String::default(),
             upload_id: String::default(),
             buffer: Vec::default(),
+            part_size: R2WriteOp::MIN_PART_SIZE,
             part_number: 1,
             completed_parts: Vec::default(),
             completed: true,
@@ -291,6 +317,41 @@ mod tests {
         assert_eq!(op.write(&data).unwrap(), R2WriteOp::MIN_PART_SIZE - 10);
         assert_eq!(op.buffer.len(), R2WriteOp::MIN_PART_SIZE);
         assert_eq!(op.write(&[]).unwrap(), 0);
+    }
+
+    #[test]
+    fn size_hint_sets_the_part_size() {
+        const MIB: u64 = 1024 * 1024;
+        let test_cases: [(u64, u64); 5] = [
+            (0, 5 * MIB),
+            (10_000 * 5 * MIB, 5 * MIB),
+            (10_000 * 5 * MIB + 1, 5 * MIB + 1),
+            (10_000 * 64 * MIB, 64 * MIB),
+            (u64::MAX, 5 * 1024 * MIB),
+        ];
+        for (size, expected) in test_cases {
+            let mut op: R2WriteOp = offline_op();
+            op.set_size_hint(size);
+            assert_eq!(op.part_size as u64, expected, "{size}");
+        }
+    }
+
+    #[test]
+    fn size_hint_is_ignored_after_a_write() {
+        let mut op: R2WriteOp = offline_op();
+        op.write_all(b"data").unwrap();
+        op.set_size_hint(u64::MAX);
+        assert_eq!(op.part_size, R2WriteOp::MIN_PART_SIZE);
+    }
+
+    #[test]
+    fn write_takes_at_most_one_hinted_part() {
+        let mut op: R2WriteOp = offline_op();
+        op.set_size_hint(10_000 * 6 * 1024 * 1024);
+        let data: Vec<u8> = vec![0u8; 7 * 1024 * 1024];
+
+        assert_eq!(op.write(&data).unwrap(), 6 * 1024 * 1024);
+        assert_eq!(op.buffer.len(), op.part_size);
     }
 
     #[test]
