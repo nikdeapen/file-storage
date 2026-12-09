@@ -9,7 +9,7 @@ mod folder_util;
 mod tests {
     use crate::{file_util, folder_util};
     use chrono::Utc;
-    use file_storage::{FilePath, FolderPath, StoragePath, WriteOp};
+    use file_storage::{FilePath, FolderPath, Reason, StoragePath, WriteOp};
     use std::error::Error;
     use std::io::Write;
 
@@ -87,6 +87,33 @@ mod tests {
         write.write_all(&data)?;
         write.close()?;
         assert_eq!(file.read_as_vec()?, data);
+
+        folder.delete_files()?;
+        Ok(())
+    }
+
+    #[test]
+    #[ignore]
+    fn copy_and_move_between_backends() -> Result<(), Box<dyn Error>> {
+        let folder: FolderPath = test_folder("between-backends")?;
+        let local: FilePath = FilePath::temp()?;
+        let remote: FilePath = folder.clone_append("remote.file").to_file()?;
+
+        local.write_data("data")?;
+        local.copy_to(&remote)?;
+        assert_eq!(remote.read_as_string()?, "data");
+
+        local.delete()?;
+        remote.copy_to(&local)?;
+        assert_eq!(local.read_as_string()?, "data");
+
+        // A move between backends is not atomic.
+        remote.delete()?;
+        let reason: Reason = local.move_to(&remote).unwrap_err().reason();
+        assert_eq!(reason, Reason::UnsupportedOperation);
+        local.move_to_non_atomic(&remote)?;
+        assert!(!local.exists()?);
+        assert_eq!(remote.read_as_string()?, "data");
 
         folder.delete_files()?;
         Ok(())

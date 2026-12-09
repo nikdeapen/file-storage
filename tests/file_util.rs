@@ -20,6 +20,8 @@ pub fn test_file(file: &FilePath, test_delete_if_exists: bool) -> Result<(), Box
     write_loses_a_race_at_close(file)?;
     write_data(file)?;
     write_with_headers(file)?;
+    copy_to(file)?;
+    move_to(file)?;
     Ok(())
 }
 
@@ -256,6 +258,66 @@ fn write_with_headers(file: &FilePath) -> Result<(), Box<dyn Error>> {
     file.overwrite_with_headers("second", &headers)?;
     assert_eq!(file.read_as_string()?, "second");
 
+    Ok(())
+}
+
+/// Tests the `copy_to` function on the `file`.
+fn copy_to(file: &FilePath) -> Result<(), Box<dyn Error>> {
+    let target: FilePath = file.path().clone().with_appended(".copy").to_file()?;
+    file.delete()?;
+    target.delete()?;
+
+    let reason: Reason = file.copy_to(&target).unwrap_err().reason();
+    assert_eq!(reason, Reason::FileNotFound);
+
+    file.write_data("data")?;
+    file.copy_to(&target)?;
+    assert_eq!(file.read_as_string()?, "data");
+    assert_eq!(target.read_as_string()?, "data");
+
+    // An existing target is kept.
+    file.overwrite_with_headers("new", &Headers::new())?;
+    let reason: Reason = file.copy_to(&target).unwrap_err().reason();
+    assert_eq!(reason, Reason::FileAlreadyExists);
+    assert_eq!(target.read_as_string()?, "data");
+
+    file.delete()?;
+    target.delete()?;
+    Ok(())
+}
+
+/// Tests the `move_to` functions on the `file`.
+///
+/// # Note
+/// - Only a local move is atomic. Any other needs `move_to_non_atomic`.
+fn move_to(file: &FilePath) -> Result<(), Box<dyn Error>> {
+    let target: FilePath = file.path().clone().with_appended(".moved").to_file()?;
+    file.delete()?;
+    target.delete()?;
+
+    let reason: Reason = file.move_to_non_atomic(&target).unwrap_err().reason();
+    assert_eq!(reason, Reason::FileNotFound);
+
+    // An existing target is kept, and so is the file.
+    file.write_data("data")?;
+    target.write_data("other")?;
+    let reason: Reason = file.move_to_non_atomic(&target).unwrap_err().reason();
+    assert_eq!(reason, Reason::FileAlreadyExists);
+    assert_eq!(file.read_as_string()?, "data");
+    assert_eq!(target.read_as_string()?, "other");
+    target.delete()?;
+
+    if file.is_local_path() {
+        file.move_to(&target)?;
+    } else {
+        let reason: Reason = file.move_to(&target).unwrap_err().reason();
+        assert_eq!(reason, Reason::UnsupportedOperation);
+        file.move_to_non_atomic(&target)?;
+    }
+    assert!(!file.exists()?);
+    assert_eq!(target.read_as_string()?, "data");
+
+    target.delete()?;
     Ok(())
 }
 

@@ -9,14 +9,28 @@ use std::io::Read;
 pub(crate) struct R2ReadOp {
     content: ByteStream,
     current: Bytes,
+    size: Option<u64>,
 }
 
 impl From<GetObjectOutput> for R2ReadOp {
     fn from(object: GetObjectOutput) -> Self {
+        let size: Option<u64> = object
+            .content_length()
+            .and_then(|len| u64::try_from(len).ok());
         Self {
             content: object.body,
             current: Bytes::default(),
+            size,
         }
+    }
+}
+
+impl R2ReadOp {
+    //! Size
+
+    /// Gets the size of the object.
+    pub(crate) fn size(&self) -> Option<u64> {
+        self.size
     }
 }
 

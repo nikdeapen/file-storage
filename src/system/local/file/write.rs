@@ -60,7 +60,7 @@ impl<'a> LocalPath<'a> {
     /// - The temp file is in the target's folder.
     /// - Links and renames only work within one file system.
     fn open_temp(self, target: PathBuf, replace: bool) -> Result<LocalWriteOp, Error> {
-        let folders: Vec<PathBuf> = self.prepare(&target)?;
+        let folders: Vec<PathBuf> = self.prepare(&target, Operation::Write)?;
         let Some(folder) = target.parent() else {
             let message: &str = "the file path has no folder";
             return Err(Error::from_message(
@@ -126,12 +126,16 @@ impl<'a> LocalPath<'a> {
         ))
     }
 
-    /// Creates the missing parent folders of the `file`.
+    /// Creates the missing parent folders of the `file`, as part of the `operation`.
     ///
     /// # Note
     /// - It returns the folders that gain a new entry, from the file's parent up.
     /// - A new entry only survives a crash once its folder is synced.
-    fn prepare(self, file: &Path) -> Result<Vec<PathBuf>, Error> {
+    pub(in crate::system::local) fn prepare(
+        self,
+        file: &Path,
+        operation: Operation,
+    ) -> Result<Vec<PathBuf>, Error> {
         let Some(parent) = file.parent() else {
             return Ok(Vec::default());
         };
@@ -142,7 +146,8 @@ impl<'a> LocalPath<'a> {
                 None => break,
             }
         }
-        std::fs::create_dir_all(parent).map_err(|e| self.write_error(e))?;
+        std::fs::create_dir_all(parent)
+            .map_err(|e| Error::from_source(self.path.clone(), operation, e))?;
         let created: Vec<PathBuf> = parent
             .ancestors()
             .take_while(|folder| *folder != existing)
@@ -168,7 +173,7 @@ impl<'a> LocalPath<'a> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{LocalPath, StoragePath};
+    use crate::{LocalPath, Operation, StoragePath};
     use std::path::PathBuf;
 
     #[test]
@@ -179,10 +184,10 @@ mod tests {
         let path: StoragePath = StoragePath::parse(file.to_str().unwrap()).unwrap();
         let local: LocalPath = LocalPath::new(&path).unwrap();
 
-        let folders: Vec<PathBuf> = local.prepare(&file).unwrap();
+        let folders: Vec<PathBuf> = local.prepare(&file, Operation::Write).unwrap();
         assert_eq!(folders, [root.join("x"), root.clone(), temp]);
 
-        let folders: Vec<PathBuf> = local.prepare(&file).unwrap();
+        let folders: Vec<PathBuf> = local.prepare(&file, Operation::Write).unwrap();
         assert_eq!(folders, [root.join("x")]);
 
         std::fs::remove_dir_all(&root).unwrap();

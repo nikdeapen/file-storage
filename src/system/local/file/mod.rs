@@ -7,5 +7,6 @@ mod local_write_op;
 mod delete;
 mod exists;
 mod metadata;
+mod move_to;
 mod read;
 mod write;

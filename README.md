@@ -16,7 +16,8 @@ r2          # enables Cloudflare R2 storage via the AWS SDK (uses tokio)
 
 ### Dependencies
 
-Without features, the only dependency is `uuid`. It makes the random names of temp paths.
+Without features, the dependencies are `uuid` and, on Unix, `libc`. `uuid` makes the random names of
+temp paths. `libc` gives the rename that `move_to` needs.
 
 ## Paths
 
@@ -63,6 +64,7 @@ object or client needs to be created or managed.
 - `read`, `read_as_string`, `read_to_string`, `read_as_vec` and `read_to_vec`
 - `write`, `write_data`, `write_empty` and `write_with_headers`
 - `overwrite_with_headers`
+- `copy_to`, `move_to` and `move_to_non_atomic`
 - `delete`
 
 `FolderPath` supports `list_files` and `delete_files`. Both cover every file beneath the folder.
@@ -79,6 +81,10 @@ file first, `close` fails with `FileAlreadyExists`.
 R2 stores them with the object. The local file system ignores them.
 
 `metadata` gets a file's size, last-modified time and headers. Local files have no headers.
+
+`copy_to` creates its target like `write` does. `move_to` is atomic. It only moves a file within one
+local file system and fails with `UnsupportedOperation` anywhere else. `move_to_non_atomic` copies
+and then deletes where a single rename is not possible. Neither move replaces an existing target.
 
 ## Errors
 
