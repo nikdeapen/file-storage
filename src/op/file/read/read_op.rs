@@ -25,6 +25,19 @@ impl Debug for ReadOp {
     }
 }
 
+impl ReadOp {
+    //! Size
+
+    /// Gets the size of the file, if the backend knows it.
+    pub(crate) fn size(&self) -> Option<u64> {
+        match &self.inner {
+            ReadOpInner::Local(op) => op.size(),
+            #[cfg(feature = "r2")]
+            ReadOpInner::R2(op) => op.size(),
+        }
+    }
+}
+
 impl Read for ReadOp {
     fn read(&mut self, target: &mut [u8]) -> std::io::Result<usize> {
         match &mut self.inner {

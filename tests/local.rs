@@ -74,6 +74,29 @@ mod tests {
     }
 
     #[test]
+    fn move_to_creates_the_target_folders() -> Result<(), Box<dyn Error>> {
+        let folder: FolderPath = FolderPath::temp()?;
+        let file: FilePath = folder.clone_append("file").to_file()?;
+        let target: FilePath = folder.clone_append("a/b/file").to_file()?;
+
+        file.write_data("data")?;
+        file.move_to(&target)?;
+        assert!(!file.exists()?);
+        assert_eq!(target.read_as_string()?, "data");
+
+        // A folder is not a file to move.
+        let reason: Reason = folder
+            .clone_append("a")
+            .to_file()?
+            .move_to(&file)
+            .unwrap_err()
+            .reason();
+        assert_eq!(reason, Reason::FileNotFound);
+
+        remove(&folder)
+    }
+
+    #[test]
     fn path_under_a_file_does_not_exist() -> Result<(), Box<dyn Error>> {
         let file: FilePath = FilePath::temp()?;
         file.write_empty()?;
