@@ -63,7 +63,7 @@ object or client needs to be created or managed.
 - `metadata`
 - `read`, `read_as_string`, `read_to_string`, `read_as_vec` and `read_to_vec`
 - `write`, `write_data`, `write_empty` and `write_with_headers`
-- `overwrite_with_headers`
+- `overwrite_with_headers` and `overwrite_with_headers_if_unchanged`
 - `copy_to`, `move_to` and `move_to_non_atomic`
 - `delete`
 
@@ -81,7 +81,12 @@ file first, `close` fails with `FileAlreadyExists`.
 R2 stores them with the object. The local file system ignores them. A streaming write takes them
 with `WriteOp::set_headers`, and `copy_to` copies them.
 
-`metadata` gets a file's size, last-modified time and headers. Local files have no headers.
+`metadata` gets a file's size, last-modified time, headers and version. Local files have no headers
+or versions.
+
+`overwrite_with_headers_if_unchanged` overwrites a file only if it is still at a version. The check
+and the write are one atomic step on Cloudflare R2. Get the version from `ReadOp::version`, so it is
+the version of the data that was read. Local files fail with `UnsupportedOperation`.
 
 `copy_to` creates its target like `write` does. `move_to` is atomic. It only moves a file within one
 local file system and fails with `UnsupportedOperation` anywhere else. `move_to_non_atomic` copies

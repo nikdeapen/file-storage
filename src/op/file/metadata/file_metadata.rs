@@ -1,4 +1,4 @@
-use crate::Headers;
+use crate::{FileVersion, Headers};
 use std::time::SystemTime;
 
 /// The metadata of a file.
@@ -13,17 +13,24 @@ pub struct FileMetadata {
     size: u64,
     last_modified: Option<SystemTime>,
     headers: Headers,
+    version: Option<FileVersion>,
 }
 
 impl FileMetadata {
     //! Construction
 
     /// Creates the [FileMetadata].
-    pub(crate) fn new(size: u64, last_modified: Option<SystemTime>, headers: Headers) -> Self {
+    pub(crate) fn new(
+        size: u64,
+        last_modified: Option<SystemTime>,
+        headers: Headers,
+        version: Option<FileVersion>,
+    ) -> Self {
         Self {
             size,
             last_modified,
             headers,
+            version,
         }
     }
 }
@@ -50,5 +57,14 @@ impl FileMetadata {
     #[must_use]
     pub fn headers(&self) -> &Headers {
         &self.headers
+    }
+
+    /// Gets the version of the file.
+    ///
+    /// # Note
+    /// - It is `None` if the file system has no versions, like the local one.
+    #[must_use]
+    pub fn version(&self) -> Option<&FileVersion> {
+        self.version.as_ref()
     }
 }

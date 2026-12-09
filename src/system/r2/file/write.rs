@@ -2,7 +2,7 @@ use crate::system::r2::r2_path::RUNTIME;
 use crate::system::r2::R2Headers;
 use crate::system::{R2Path, R2WriteOp};
 use crate::Operation::Write;
-use crate::{Error, Headers};
+use crate::{Error, FileVersion, Headers};
 use aws_sdk_s3::error::{ProvideErrorMetadata, SdkError};
 use aws_sdk_s3::operation::put_object::builders::PutObjectFluentBuilder;
 use aws_sdk_s3::primitives::ByteStream;
@@ -58,6 +58,41 @@ impl<'a> R2Path<'a> {
         D: AsRef<[u8]>,
     {
         RUNTIME.block_on(self.write_with_headers_if_not_exists_async(data.as_ref(), headers))
+    }
+
+    /// See `FilePath::overwrite_with_headers_if_unchanged`.
+    pub(crate) fn overwrite_with_headers_if_unchanged(
+        self,
+        data: &[u8],
+        headers: &Headers,
+        version: &FileVersion,
+    ) -> Result<bool, Error> {
+        RUNTIME.block_on(self.overwrite_with_headers_if_unchanged_async(data, headers, version))
+    }
+
+    /// See `FilePath::overwrite_with_headers_if_unchanged`.
+    ///
+    /// # Note
+    /// - R2 answers a changed file with `PreconditionFailed` and a deleted one with `NoSuchKey`.
+    async fn overwrite_with_headers_if_unchanged_async(
+        self,
+        data: &[u8],
+        headers: &Headers,
+        version: &FileVersion,
+    ) -> Result<bool, Error> {
+        let request: PutObjectFluentBuilder = self
+            .put_request(data, headers)
+            .await
+            .if_match(version.as_str());
+        match request.send().await {
+            Ok(_output) => Ok(true),
+            Err(SdkError::ServiceError(error))
+                if matches!(error.err().code(), Some("PreconditionFailed" | "NoSuchKey")) =>
+            {
+                Ok(false)
+            }
+            Err(error) => Err(self.sdk_error(Write, error)),
+        }
     }
 
     /// See `FilePath::overwrite_with_headers`.

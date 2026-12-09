@@ -1,6 +1,6 @@
 #[cfg(feature = "r2")]
 use crate::R2ReadOp;
-use crate::{Headers, LocalReadOp};
+use crate::{FileVersion, Headers, LocalReadOp};
 use std::fmt::{Debug, Formatter};
 use std::io::Read;
 
@@ -16,12 +16,31 @@ pub(in crate::op) enum ReadOpInner {
 
     /// A Cloudflare R2 read operation.
     #[cfg(feature = "r2")]
-    R2(R2ReadOp),
+    R2(Box<R2ReadOp>),
 }
 
 impl Debug for ReadOp {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ReadOp").finish_non_exhaustive()
+    }
+}
+
+impl ReadOp {
+    //! Version
+
+    /// Gets the version of the file being read.
+    ///
+    /// # Note
+    /// - It is the version of the data this operation reads.
+    /// - See `FilePath::overwrite_with_headers_if_unchanged`.
+    /// - It is `None` if the file system has no versions, like the local one.
+    #[must_use]
+    pub fn version(&self) -> Option<&FileVersion> {
+        match &self.inner {
+            ReadOpInner::Local(_) => None,
+            #[cfg(feature = "r2")]
+            ReadOpInner::R2(op) => op.version(),
+        }
     }
 }
 

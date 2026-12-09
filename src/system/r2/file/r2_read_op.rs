@@ -1,6 +1,6 @@
 use crate::system::r2::r2_path::RUNTIME;
 use crate::system::r2::R2Headers;
-use crate::Headers;
+use crate::{FileVersion, Headers};
 use aws_sdk_s3::operation::get_object::GetObjectOutput;
 use aws_sdk_s3::primitives::ByteStream;
 use bytes::{Buf, Bytes};
@@ -13,6 +13,7 @@ pub(crate) struct R2ReadOp {
     current: Bytes,
     size: Option<u64>,
     headers: Headers,
+    version: Option<FileVersion>,
 }
 
 impl From<GetObjectOutput> for R2ReadOp {
@@ -28,11 +29,13 @@ impl From<GetObjectOutput> for R2ReadOp {
             content_language: object.content_language().map(String::from),
             metadata: object.metadata().cloned(),
         };
+        let version: Option<FileVersion> = object.e_tag().map(FileVersion::new);
         Self {
             content: object.body,
             current: Bytes::default(),
             size,
             headers: headers.to_headers(),
+            version,
         }
     }
 }
@@ -48,6 +51,11 @@ impl R2ReadOp {
     /// Gets the headers of the object.
     pub(crate) fn headers(&self) -> &Headers {
         &self.headers
+    }
+
+    /// Gets the version of the object that is being read.
+    pub(crate) fn version(&self) -> Option<&FileVersion> {
+        self.version.as_ref()
     }
 }
 

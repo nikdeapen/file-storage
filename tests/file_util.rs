@@ -1,6 +1,6 @@
 //! Tests the operations on a file. Each backend's tests run them.
 
-use file_storage::{FileMetadata, FilePath, Headers, ReadOp, Reason, WriteOp};
+use file_storage::{FileMetadata, FilePath, FileVersion, Headers, ReadOp, Reason, WriteOp};
 use std::error::Error;
 use std::io::{Read, Write};
 
@@ -21,6 +21,7 @@ pub fn test_file(file: &FilePath, test_delete_if_exists: bool) -> Result<(), Box
     write_data(file)?;
     write_with_headers(file)?;
     write_op_with_headers(file)?;
+    overwrite_if_unchanged(file)?;
     copy_to(file)?;
     move_to(file)?;
     Ok(())
@@ -292,6 +293,45 @@ fn write_op_with_headers(file: &FilePath) -> Result<(), Box<dyn Error>> {
     assert_test_headers(file)?;
 
     file.delete()?;
+    Ok(())
+}
+
+/// Tests the `overwrite_with_headers_if_unchanged` function on the `file`.
+///
+/// # Note
+/// - Local files have no versions, so it is unsupported for them.
+fn overwrite_if_unchanged(file: &FilePath) -> Result<(), Box<dyn Error>> {
+    let headers: Headers = Headers::new();
+    file.delete()?;
+    file.write_data("first")?;
+
+    if file.is_local_path() {
+        assert!(file.metadata()?.version().is_none());
+        assert!(file.read()?.version().is_none());
+        let version: FileVersion = FileVersion::new("any");
+        let error = file.overwrite_with_headers_if_unchanged("second", &headers, &version);
+        assert_eq!(error.unwrap_err().reason(), Reason::UnsupportedOperation);
+        file.delete()?;
+        return Ok(());
+    }
+
+    // The read and the metadata agree on the version.
+    let version: FileVersion = file.metadata()?.version().ok_or("no version")?.clone();
+    assert_eq!(file.read()?.version(), Some(&version));
+
+    assert!(file.overwrite_with_headers_if_unchanged("second", &headers, &version)?);
+    assert_eq!(file.read_as_string()?, "second");
+
+    // The first version is stale now. R2 must refuse it.
+    assert!(!file.overwrite_with_headers_if_unchanged("third", &headers, &version)?);
+    assert_eq!(file.read_as_string()?, "second");
+
+    // A deleted file has changed too.
+    let version: FileVersion = file.metadata()?.version().ok_or("no version")?.clone();
+    file.delete()?;
+    assert!(!file.overwrite_with_headers_if_unchanged("third", &headers, &version)?);
+    assert!(!file.exists()?);
+
     Ok(())
 }
 

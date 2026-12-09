@@ -9,7 +9,12 @@ impl<'a> LocalPath<'a> {
     pub(crate) fn metadata_if_exists(self) -> Result<Option<FileMetadata>, Error> {
         let metadata: Option<std::fs::Metadata> = self.file_metadata(Metadata)?;
         Ok(metadata.map(|metadata| {
-            FileMetadata::new(metadata.len(), metadata.modified().ok(), Headers::new())
+            FileMetadata::new(
+                metadata.len(),
+                metadata.modified().ok(),
+                Headers::new(),
+                None,
+            )
         }))
     }
 }
