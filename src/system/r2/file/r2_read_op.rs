@@ -1,4 +1,6 @@
 use crate::system::r2::r2_path::RUNTIME;
+use crate::system::r2::R2Headers;
+use crate::Headers;
 use aws_sdk_s3::operation::get_object::GetObjectOutput;
 use aws_sdk_s3::primitives::ByteStream;
 use bytes::{Buf, Bytes};
@@ -10,6 +12,7 @@ pub(crate) struct R2ReadOp {
     content: ByteStream,
     current: Bytes,
     size: Option<u64>,
+    headers: Headers,
 }
 
 impl From<GetObjectOutput> for R2ReadOp {
@@ -17,10 +20,19 @@ impl From<GetObjectOutput> for R2ReadOp {
         let size: Option<u64> = object
             .content_length()
             .and_then(|len| u64::try_from(len).ok());
+        let headers: R2Headers = R2Headers {
+            content_type: object.content_type().map(String::from),
+            cache_control: object.cache_control().map(String::from),
+            content_encoding: object.content_encoding().map(String::from),
+            content_disposition: object.content_disposition().map(String::from),
+            content_language: object.content_language().map(String::from),
+            metadata: object.metadata().cloned(),
+        };
         Self {
             content: object.body,
             current: Bytes::default(),
             size,
+            headers: headers.to_headers(),
         }
     }
 }
@@ -31,6 +43,11 @@ impl R2ReadOp {
     /// Gets the size of the object.
     pub(crate) fn size(&self) -> Option<u64> {
         self.size
+    }
+
+    /// Gets the headers of the object.
+    pub(crate) fn headers(&self) -> &Headers {
+        &self.headers
     }
 }
 

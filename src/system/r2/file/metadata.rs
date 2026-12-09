@@ -1,7 +1,8 @@
 use crate::system::r2::r2_path::RUNTIME;
+use crate::system::r2::R2Headers;
 use crate::system::R2Path;
 use crate::Operation::Metadata;
-use crate::{Error, FileMetadata, Headers};
+use crate::{Error, FileMetadata};
 use aws_sdk_s3::operation::head_object::HeadObjectOutput;
 use std::time::SystemTime;
 
@@ -23,30 +24,14 @@ impl<'a> R2Path<'a> {
         let last_modified: Option<SystemTime> = output
             .last_modified()
             .and_then(|time| SystemTime::try_from(*time).ok());
-        FileMetadata::new(size, last_modified, Self::headers(output))
-    }
-
-    /// Gets the headers from the `output` of a HEAD.
-    ///
-    /// # Note
-    /// - They are the headers `put_request` stores. Custom metadata keeps its name.
-    fn headers(output: &HeadObjectOutput) -> Headers {
-        let mut headers: Headers = Headers::new();
-        let known: [(&str, Option<&str>); 5] = [
-            ("Content-Type", output.content_type()),
-            ("Cache-Control", output.cache_control()),
-            ("Content-Encoding", output.content_encoding()),
-            ("Content-Disposition", output.content_disposition()),
-            ("Content-Language", output.content_language()),
-        ];
-        for (name, value) in known {
-            if let Some(value) = value {
-                headers.add_header(name, value);
-            }
-        }
-        for (name, value) in output.metadata().into_iter().flatten() {
-            headers.add_header(name.as_str(), value.as_str());
-        }
-        headers
+        let headers: R2Headers = R2Headers {
+            content_type: output.content_type().map(String::from),
+            cache_control: output.cache_control().map(String::from),
+            content_encoding: output.content_encoding().map(String::from),
+            content_disposition: output.content_disposition().map(String::from),
+            content_language: output.content_language().map(String::from),
+            metadata: output.metadata().cloned(),
+        };
+        FileMetadata::new(size, last_modified, headers.to_headers())
     }
 }

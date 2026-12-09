@@ -13,7 +13,6 @@
 ## Operations
 
 - Use R2's server-side copy for `copy_to` between R2 paths, if R2 honors `If-None-Match` on it.
-- Copy the headers in `copy_to` between R2 paths.
 - Add folder creation.
 - Add folder listing.
 - Add `exists` for folders.

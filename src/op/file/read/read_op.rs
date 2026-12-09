@@ -1,6 +1,6 @@
-use crate::LocalReadOp;
 #[cfg(feature = "r2")]
 use crate::R2ReadOp;
+use crate::{Headers, LocalReadOp};
 use std::fmt::{Debug, Formatter};
 use std::io::Read;
 
@@ -22,6 +22,19 @@ pub(in crate::op) enum ReadOpInner {
 impl Debug for ReadOp {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ReadOp").finish_non_exhaustive()
+    }
+}
+
+impl ReadOp {
+    //! Headers
+
+    /// Gets the headers of the file, if the backend keeps them.
+    pub(crate) fn headers(&self) -> Option<&Headers> {
+        match &self.inner {
+            ReadOpInner::Local(_) => None,
+            #[cfg(feature = "r2")]
+            ReadOpInner::R2(op) => Some(op.headers()),
+        }
     }
 }
 

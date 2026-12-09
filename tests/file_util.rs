@@ -20,6 +20,7 @@ pub fn test_file(file: &FilePath, test_delete_if_exists: bool) -> Result<(), Box
     write_loses_a_race_at_close(file)?;
     write_data(file)?;
     write_with_headers(file)?;
+    write_op_with_headers(file)?;
     copy_to(file)?;
     move_to(file)?;
     Ok(())
@@ -261,6 +262,39 @@ fn write_with_headers(file: &FilePath) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// Gets the headers the tests write.
+fn test_headers() -> Headers {
+    Headers::new()
+        .with_header("Content-Type", "text/plain")
+        .with_header("X-Custom", "value")
+}
+
+/// Asserts that the `file` has the test headers, if its backend keeps headers.
+fn assert_test_headers(file: &FilePath) -> Result<(), Box<dyn Error>> {
+    let headers: Headers = file.metadata()?.headers().clone();
+    if file.is_local_path() {
+        assert!(headers.is_empty());
+    } else {
+        assert_eq!(headers.get("Content-Type"), Some("text/plain"));
+        assert_eq!(headers.get("X-Custom"), Some("value"));
+    }
+    Ok(())
+}
+
+/// Tests a write operation with headers on the `file`.
+fn write_op_with_headers(file: &FilePath) -> Result<(), Box<dyn Error>> {
+    file.delete()?;
+
+    let mut write: WriteOp = file.write()?.with_headers(&test_headers());
+    write.write_all(b"data")?;
+    write.close()?;
+    assert_eq!(file.read_as_string()?, "data");
+    assert_test_headers(file)?;
+
+    file.delete()?;
+    Ok(())
+}
+
 /// Tests the `copy_to` function on the `file`.
 fn copy_to(file: &FilePath) -> Result<(), Box<dyn Error>> {
     let target: FilePath = file.path().clone().with_appended(".copy").to_file()?;
@@ -270,10 +304,11 @@ fn copy_to(file: &FilePath) -> Result<(), Box<dyn Error>> {
     let reason: Reason = file.copy_to(&target).unwrap_err().reason();
     assert_eq!(reason, Reason::FileNotFound);
 
-    file.write_data("data")?;
+    file.write_with_headers("data", &test_headers())?;
     file.copy_to(&target)?;
     assert_eq!(file.read_as_string()?, "data");
     assert_eq!(target.read_as_string()?, "data");
+    assert_test_headers(&target)?;
 
     // An existing target is kept.
     file.overwrite_with_headers("new", &Headers::new())?;
