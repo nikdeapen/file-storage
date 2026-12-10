@@ -1,17 +1,38 @@
+use crate::ByteRange;
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Take};
 
 /// A local read operation.
 pub(crate) struct LocalReadOp {
-    pub(in crate::system::local) file: File,
+    file: Take<File>,
+    size: Option<u64>,
+}
+
+impl LocalReadOp {
+    //! Construction
+
+    /// Creates the [LocalReadOp] for the `range` of the `file`.
+    ///
+    /// # Note
+    /// - The `file` must already be at the start of the `range`.
+    pub(in crate::system::local) fn new(file: File, range: ByteRange) -> Self {
+        let size: Option<u64> = file.metadata().ok().map(|metadata| {
+            let rest: u64 = metadata.len().saturating_sub(range.start());
+            range.len().map_or(rest, |len| len.min(rest))
+        });
+        Self {
+            file: file.take(range.len().unwrap_or(u64::MAX)),
+            size,
+        }
+    }
 }
 
 impl LocalReadOp {
     //! Size
 
-    /// Gets the size of the file.
+    /// Gets the size of the data this operation reads.
     pub(crate) fn size(&self) -> Option<u64> {
-        self.file.metadata().ok().map(|metadata| metadata.len())
+        self.size
     }
 }
 

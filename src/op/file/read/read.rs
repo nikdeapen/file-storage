@@ -1,7 +1,4 @@
-use crate::op::file::read::read_op::{ReadOp, ReadOpInner};
-#[cfg(feature = "r2")]
-use crate::R2Path;
-use crate::{Error, FilePath, LocalPath, Operation, Reason};
+use crate::{Error, FilePath, Operation, ReadOp, Reason};
 
 impl FilePath {
     //! Read
@@ -30,27 +27,6 @@ impl FilePath {
     /// - Anything else at a local path, such as a FIFO or a device, is an error.
     /// - On Cloudflare R2 a missing bucket is an error. `exists` returns `false` for it.
     pub fn read_if_exists(&self) -> Result<Option<ReadOp>, Error> {
-        if let Some(path) = LocalPath::new(self.path()) {
-            return path.read_if_exists().map(|op| {
-                op.map(|op| ReadOp {
-                    inner: ReadOpInner::Local(op),
-                })
-            });
-        }
-
-        #[cfg(feature = "r2")]
-        if let Some(path) = R2Path::new(self.path()) {
-            return path.read_if_exists().map(|op| {
-                op.map(|op| ReadOp {
-                    inner: ReadOpInner::R2(Box::new(op)),
-                })
-            });
-        }
-
-        Err(Error::new(
-            self.clone(),
-            Operation::Read,
-            Reason::UnknownFileSystem,
-        ))
+        self.read_range_if_exists(..)
     }
 }
