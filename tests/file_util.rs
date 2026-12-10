@@ -17,6 +17,7 @@ pub fn test_file(file: &FilePath, test_delete_if_exists: bool) -> Result<(), Box
     read_string(file)?;
     read_vec(file)?;
     read_range(file)?;
+    read_by_version(file)?;
     read_errors(file)?;
     write(file)?;
     write_nothing(file)?;
@@ -194,6 +195,58 @@ fn read_range(file: &FilePath) -> Result<(), Box<dyn Error>> {
     // A range has the version of the file, so the ranges of one version can be read.
     let version: Option<FileVersion> = file.metadata()?.version().cloned();
     assert_eq!(file.read_range(7..)?.version(), version.as_ref());
+
+    Ok(())
+}
+
+/// Reads all of the `read` as a string. It fails if there is no `read`.
+fn read_all(read: Option<ReadOp>) -> Result<String, Box<dyn Error>> {
+    let mut result: String = String::default();
+    read.ok_or("nothing was read")?
+        .read_to_string(&mut result)?;
+    Ok(result)
+}
+
+/// Tests the `read_if_changed` and `read_range_if_unchanged` functions on the `file`.
+fn read_by_version(file: &FilePath) -> Result<(), Box<dyn Error>> {
+    file.delete()?;
+    let stale: FileVersion = FileVersion::new("\"stale\"");
+
+    // Local files have no versions.
+    if file.is_local_path() {
+        let reason: Reason = file.read_if_changed(&stale).unwrap_err().reason();
+        assert_eq!(reason, Reason::UnsupportedOperation);
+        let reason: Reason = file
+            .read_range_if_unchanged(.., &stale)
+            .unwrap_err()
+            .reason();
+        assert_eq!(reason, Reason::UnsupportedOperation);
+        return Ok(());
+    }
+
+    // A missing file has changed, but there is nothing to read.
+    let reason: Reason = file.read_if_changed(&stale).unwrap_err().reason();
+    assert_eq!(reason, Reason::FileNotFound);
+    assert!(file.read_range_if_unchanged(.., &stale)?.is_none());
+
+    file.write_data("Hello, World!")?;
+    let version: FileVersion = file.metadata()?.version().ok_or("no version")?.clone();
+
+    // An unchanged file reads nothing. A file at another version is read.
+    assert!(file.read_if_changed(&version)?.is_none());
+    assert_eq!(read_all(file.read_if_changed(&stale)?)?, "Hello, World!");
+
+    // A range is read only while the file is at the version.
+    let range: Option<ReadOp> = file.read_range_if_unchanged(7.., &version)?;
+    assert_eq!(read_all(range)?, "World!");
+    assert!(file.read_range_if_unchanged(7.., &stale)?.is_none());
+
+    // After a change, the old version reads the new file and its ranges read nothing.
+    file.overwrite_with_headers("Changed", &Headers::new())?;
+    let read: Option<ReadOp> = file.read_if_changed(&version)?;
+    assert_ne!(read.as_ref().and_then(ReadOp::version), Some(&version));
+    assert_eq!(read_all(read)?, "Changed");
+    assert!(file.read_range_if_unchanged(..3, &version)?.is_none());
 
     Ok(())
 }

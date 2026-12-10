@@ -64,6 +64,7 @@ object or client needs to be created or managed.
 - `read`, `read_range`, `read_as_string`, `read_to_string`, `read_as_vec` and `read_to_vec`
 - `write`, `write_data`, `write_empty` and `write_with_headers`
 - `overwrite_with_headers` and `overwrite_with_headers_if_unchanged`
+- `read_if_changed` and `read_range_if_unchanged`
 - `copy_to`, `move_to` and `move_to_non_atomic`
 - `delete`
 
@@ -94,6 +95,11 @@ or versions.
 and the write are one atomic step on Cloudflare R2. It returns the new version for the next one. Get
 the version from `ReadOp::version`, so it is the version of the data that was read. Local files fail
 with `UnsupportedOperation`.
+
+`read_if_changed` reads a file only if it is no longer at a version, so polling it is cheap.
+`read_range_if_unchanged` reads a range only if the file is still at a version, so every range of a
+file can come from one version. Both are one atomic request on Cloudflare R2. Local files fail with
+`UnsupportedOperation`.
 
 `copy_to` creates its target like `write` does. Within one Cloudflare R2 account, R2 copies the data
 itself. Any other copy streams the data through the process.
