@@ -89,9 +89,12 @@ and the write are one atomic step on Cloudflare R2. It returns the new version f
 the version from `ReadOp::version`, so it is the version of the data that was read. Local files fail
 with `UnsupportedOperation`.
 
-`copy_to` creates its target like `write` does. `move_to` is atomic. It only moves a file within one
-local file system and fails with `UnsupportedOperation` anywhere else. `move_to_non_atomic` copies
-and then deletes where a single rename is not possible. Neither move replaces an existing target.
+`copy_to` creates its target like `write` does. Within one Cloudflare R2 account, R2 copies the data
+itself. Any other copy streams the data through the process.
+
+`move_to` is atomic. It only moves a file within one local file system and fails with
+`UnsupportedOperation` anywhere else. `move_to_non_atomic` copies and then deletes where a single
+rename is not possible. Neither move replaces an existing target.
 
 ## Errors
 

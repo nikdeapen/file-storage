@@ -94,6 +94,22 @@ mod tests {
 
     #[test]
     #[ignore]
+    fn copy_within_r2_encodes_the_name() -> Result<(), Box<dyn Error>> {
+        let folder: FolderPath = test_folder("copy-name")?;
+        let file: FilePath = folder.clone_append("a b+c%d?é.file").to_file()?;
+        let target: FilePath = folder.clone_append("copy.file").to_file()?;
+
+        // R2 finds the file by its URL-encoded name. A wrong encoding names another file.
+        file.write_data("data")?;
+        file.copy_to(&target)?;
+        assert_eq!(target.read_as_string()?, "data");
+
+        folder.delete_files()?;
+        Ok(())
+    }
+
+    #[test]
+    #[ignore]
     fn copy_and_move_between_backends() -> Result<(), Box<dyn Error>> {
         let folder: FolderPath = test_folder("between-backends")?;
         let local: FilePath = FilePath::temp()?;
