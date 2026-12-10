@@ -30,6 +30,7 @@ mod tests {
     fn folder() -> Result<(), Box<dyn Error>> {
         let folder: FolderPath = FolderPath::temp()?;
 
+        folder_util::list(&folder)?;
         folder_util::list_files(&folder)?;
         folder_util::list_files_with_prefix(&folder)?;
         folder_util::delete_files(&folder)?;
@@ -68,6 +69,7 @@ mod tests {
         assert!(verbatim.as_str().starts_with("\\\\?\\"), "{verbatim}");
 
         file_util::test_file(&verbatim.clone_append("file").to_file()?, true)?;
+        folder_util::list(&verbatim)?;
         folder_util::list_files(&verbatim)?;
         folder_util::list_files_with_prefix(&verbatim)?;
         folder_util::delete_files(&verbatim)?;
@@ -266,6 +268,13 @@ mod tests {
         let names: Vec<&str> = files.iter().map(|f| &f.as_str()[folder.len()..]).collect();
         assert_eq!(names, ["dir/x", "file"]);
 
+        // Listing one level shows a link to a folder as a folder. A loop is only one level here.
+        let mut names: Vec<String> = Vec::default();
+        for entry in folder.list()? {
+            names.push(entry?.path().as_str()[folder.len()..].to_string());
+        }
+        assert_eq!(names, ["dir/", "file", "loop/"]);
+
         // Checking and reading follow links.
         let file: FilePath = link("file").to_file()?;
         assert!(file.exists()?);
@@ -316,6 +325,8 @@ mod tests {
 
         // Listing skips the socket too.
         assert!(folder.list_files_as_vec()?.is_empty());
+        let sub: FolderPath = folder.clone_append("b/").to_folder()?;
+        assert!(sub.list()?.next().is_none());
 
         drop(listener);
         std::fs::remove_file(socket.as_str())?;

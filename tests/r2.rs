@@ -142,6 +142,7 @@ mod tests {
     fn folder() -> Result<(), Box<dyn Error>> {
         let folder: FolderPath = test_folder("folder")?;
 
+        folder_util::list(&folder)?;
         folder_util::list_files(&folder)?;
         folder_util::list_files_with_prefix(&folder)?;
         folder_util::delete_files(&folder)?;

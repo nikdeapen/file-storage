@@ -1,6 +1,6 @@
 //! Tests the operations on a folder. Each backend's tests run them.
 
-use file_storage::{FilePath, FolderPath};
+use file_storage::{FilePath, FolderEntry, FolderPath};
 use std::error::Error;
 
 /// The files each folder test writes, in sorted order.
@@ -17,15 +17,55 @@ fn write_files(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// Gets the `path` relative to the `folder`, with `/` as the separator.
+fn name(folder: &FolderPath, path: &str) -> String {
+    match path.strip_prefix(folder.as_str()) {
+        Some(name) => name.replace(folder.file_separator(), "/"),
+        None => panic!("{} is not in {}", path, folder),
+    }
+}
+
 /// Gets the paths of the `files` relative to the `folder`, with `/` as the separator.
 fn names(folder: &FolderPath, files: &[FilePath]) -> Vec<String> {
     files
         .iter()
-        .map(|file| match file.as_str().strip_prefix(folder.as_str()) {
-            Some(name) => name.replace(folder.file_separator(), "/"),
-            None => panic!("{} is not in {}", file, folder),
-        })
+        .map(|file| name(folder, file.as_str()))
         .collect()
+}
+
+/// Lists the `folder` with `list` as the paths relative to it, with `/` as the separator.
+///
+/// # Note
+/// - It checks that each entry is a folder exactly when its path ends with the separator.
+fn list_names(folder: &FolderPath) -> Result<Vec<String>, Box<dyn Error>> {
+    let mut names: Vec<String> = Vec::default();
+    for entry in folder.list()? {
+        let entry: FolderEntry = entry?;
+        let is_folder: bool = matches!(entry, FolderEntry::Folder(_));
+        assert_eq!(entry.path().is_folder(), is_folder, "{:?}", entry);
+        names.push(name(folder, entry.path().as_str()));
+    }
+    Ok(names)
+}
+
+/// Tests the `list` function on the `folder`.
+pub fn list(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
+    folder.delete_files()?;
+    assert!(list_names(folder)?.is_empty());
+
+    // Only the entries directly in the folder are listed. `b.txt` sorts before `b/`.
+    write_files(folder)?;
+    assert_eq!(list_names(folder)?, ["a", "b.txt", "b/", "c"]);
+
+    let sub: FolderPath = folder.clone_append("b/").to_folder()?;
+    assert_eq!(list_names(&sub)?, ["a", "b", "c"]);
+
+    // A missing folder lists nothing.
+    let missing: FolderPath = folder.clone_append("missing/").to_folder()?;
+    assert!(list_names(&missing)?.is_empty());
+
+    folder.delete_files()?;
+    Ok(())
 }
 
 /// Tests the `list_files` function on the `folder`.

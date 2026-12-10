@@ -1,6 +1,6 @@
 use crate::system::local::is_not_found;
 use crate::Operation::ListFiles;
-use crate::{Error, FilePath, FolderPath, StoragePath};
+use crate::{Error, FilePath, FolderPath, Operation, StoragePath};
 use std::fs::{DirEntry, FileType, Metadata};
 use std::path::{Path, PathBuf};
 
@@ -32,20 +32,26 @@ struct Folder {
 impl LocalListFilesOp {
     //! Read Directory
 
-    /// Reads the entries in the `directory`.
+    /// Reads the entries in the `directory`, as part of the `operation`.
     ///
     /// # Note
+    /// - A missing `directory` has no entries.
     /// - When `sorted`, the entries are in reverse order of their full paths.
     /// - Popping from the end gives the files in order.
     /// - A folder's name is compared with a trailing file separator.
     /// - That is how it appears in the full paths beneath it.
-    fn read_dir<P>(root: &FolderPath, directory: P, sorted: bool) -> Result<Vec<DirEntry>, Error>
+    pub(in crate::system::local) fn read_dir<P>(
+        root: &FolderPath,
+        directory: P,
+        sorted: bool,
+        operation: Operation,
+    ) -> Result<Vec<DirEntry>, Error>
     where
         P: AsRef<Path>,
     {
-        fn error(root: &FolderPath, e: std::io::Error) -> Error {
-            Error::from_source(root.clone(), ListFiles, e)
-        }
+        let error = |root: &FolderPath, e: std::io::Error| -> Error {
+            Error::from_source(root.clone(), operation, e)
+        };
         match std::fs::read_dir(directory.as_ref()) {
             Ok(read_dir) => {
                 let mut result: Vec<DirEntry> = Vec::default();
@@ -97,7 +103,7 @@ impl LocalListFilesOp {
     /// # Note
     /// - Only the files that start with the `prefix` after the `root` are listed.
     pub(crate) fn new(root: FolderPath, sorted: bool, prefix: &str) -> Result<Self, Error> {
-        let entries: Vec<DirEntry> = Self::read_dir(&root, root.path().path(), sorted)?;
+        let entries: Vec<DirEntry> = Self::read_dir(&root, root.path().path(), sorted, ListFiles)?;
         let real_path: PathBuf = match std::fs::canonicalize(root.as_str()) {
             Ok(real_path) => real_path,
             Err(e) if is_not_found(&e) => PathBuf::default(),
@@ -189,7 +195,8 @@ impl LocalListFilesOp {
         if loops {
             return Ok(());
         }
-        let entries: Vec<DirEntry> = Self::read_dir(&self.root, entry.path(), self.sorted)?;
+        let entries: Vec<DirEntry> =
+            Self::read_dir(&self.root, entry.path(), self.sorted, ListFiles)?;
         self.stack.push(Folder { entries, real_path });
         Ok(())
     }

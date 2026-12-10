@@ -68,7 +68,9 @@ object or client needs to be created or managed.
 - `copy_to`, `move_to` and `move_to_non_atomic`
 - `delete`
 
-`FolderPath` supports `list_files` and `delete_files`. Both cover every file beneath the folder.
+`FolderPath` supports `list`, `list_files` and `delete_files`. `list` lists the files and folders
+directly in the folder. The other two cover every file beneath it. On Cloudflare R2 a folder is only
+the shared start of some keys, so it exists while a key is under it.
 
 `list_files_with_prefix` lists only the files whose paths after the folder start with a prefix, such
 as `logs/2026-`. Cloudflare R2 filters the keys itself, so only the matching files are sent.

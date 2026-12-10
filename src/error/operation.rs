@@ -26,6 +26,9 @@ pub enum Operation {
     /// Moves a file.
     Move,
 
+    /// Lists the files and folders directly in a folder.
+    List,
+
     /// Lists the files in a folder.
     ListFiles,
 
@@ -46,6 +49,7 @@ impl Display for Operation {
             Operation::Delete => "delete",
             Operation::Copy => "copy",
             Operation::Move => "move",
+            Operation::List => "list",
             Operation::ListFiles => "list-files",
             Operation::DeleteFiles => "delete-files",
             Operation::ConvertPath => "convert-path",
@@ -68,6 +72,7 @@ mod tests {
             (Operation::Delete, "delete"),
             (Operation::Copy, "copy"),
             (Operation::Move, "move"),
+            (Operation::List, "list"),
             (Operation::ListFiles, "list-files"),
             (Operation::DeleteFiles, "delete-files"),
             (Operation::ConvertPath, "convert-path"),
