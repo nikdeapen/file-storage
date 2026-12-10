@@ -1,7 +1,7 @@
 use crate::Operation::Delete;
-#[cfg(feature = "r2")]
-use crate::R2Path;
-use crate::{Error, FilePath, LocalPath, Reason};
+#[cfg(feature = "s3-api")]
+use crate::Reason::UnsupportedOperation;
+use crate::{Backend, Error, FilePath};
 
 impl FilePath {
     //! Delete
@@ -14,16 +14,11 @@ impl FilePath {
     /// - An empty local folder at the path is deleted. A folder with anything in it is an error.
     /// - A local symlink is deleted itself, never its target.
     pub fn delete(&self) -> Result<(), Error> {
-        if let Some(path) = LocalPath::new(self.path()) {
-            return path.delete_if_exists().map(|_existed| ());
+        match Backend::of(self.path(), Delete)? {
+            Backend::Local(path) => path.delete_if_exists().map(|_existed| ()),
+            #[cfg(feature = "s3-api")]
+            Backend::S3(path) => path.delete(),
         }
-
-        #[cfg(feature = "r2")]
-        if let Some(path) = R2Path::new(self.path()) {
-            return path.delete();
-        }
-
-        Err(Error::new(self.clone(), Delete, Reason::UnknownFileSystem))
     }
 
     /// Deletes the file if it exists.
@@ -38,20 +33,11 @@ impl FilePath {
     /// - A local folder with anything in it is an error.
     /// - A local symlink is deleted itself, never its target.
     pub fn delete_if_exists(&self) -> Result<bool, Error> {
-        if let Some(local) = LocalPath::new(self.path()) {
-            return local.delete_if_exists();
+        match Backend::of(self.path(), Delete)? {
+            Backend::Local(path) => path.delete_if_exists(),
+            #[cfg(feature = "s3-api")]
+            Backend::S3(_) => Err(Error::new(self.clone(), Delete, UnsupportedOperation)),
         }
-
-        #[cfg(feature = "r2")]
-        if R2Path::new(self.path()).is_some() {
-            return Err(Error::new(
-                self.clone(),
-                Delete,
-                Reason::UnsupportedOperation,
-            ));
-        }
-
-        Err(Error::new(self.clone(), Delete, Reason::UnknownFileSystem))
     }
 }
 
@@ -81,7 +67,7 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "r2")]
+    #[cfg(feature = "s3-api")]
     #[test]
     fn r2_delete_if_exists_is_unsupported() {
         let file: FilePath = file("https://account.r2.cloudflarestorage.com/bucket/file.txt");

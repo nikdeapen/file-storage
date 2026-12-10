@@ -1,4 +1,4 @@
-use crate::{Error, FilePath, Operation, ReadOp, Reason};
+use crate::{Error, FilePath, Operation, ReadOp};
 
 impl FilePath {
     //! Read
@@ -8,15 +8,7 @@ impl FilePath {
     /// # Note
     /// - A missing file fails with `FileNotFound`. See `read_if_exists` for what counts as missing.
     pub fn read(&self) -> Result<ReadOp, Error> {
-        if let Some(read) = self.read_if_exists()? {
-            Ok(read)
-        } else {
-            Err(Error::new(
-                self.clone(),
-                Operation::Read,
-                Reason::FileNotFound,
-            ))
-        }
+        self.expect_found(Operation::Read, self.read_if_exists()?)
     }
 
     /// Opens a read operation to the file if it exists.

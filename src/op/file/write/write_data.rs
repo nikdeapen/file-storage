@@ -1,8 +1,5 @@
 use crate::Operation::Write;
-#[cfg(feature = "r2")]
-use crate::R2Path;
-use crate::Reason::{FileAlreadyExists, UnknownFileSystem};
-use crate::{Error, FilePath, LocalPath};
+use crate::{Backend, Error, FilePath};
 
 impl FilePath {
     //! Write Data
@@ -16,11 +13,7 @@ impl FilePath {
     where
         D: AsRef<[u8]>,
     {
-        if self.write_data_if_not_exists(data)? {
-            Ok(())
-        } else {
-            Err(Error::new(self.clone(), Write, FileAlreadyExists))
-        }
+        self.expect_created(Write, self.write_data_if_not_exists(data)?.then_some(()))
     }
 
     /// Writes the `data` to a new file if the file does not exist.
@@ -35,15 +28,10 @@ impl FilePath {
     where
         D: AsRef<[u8]>,
     {
-        if let Some(path) = LocalPath::new(self.path()) {
-            return path.write_data_if_not_exists(data.as_ref());
+        match Backend::of(self.path(), Write)? {
+            Backend::Local(path) => path.write_data_if_not_exists(data.as_ref()),
+            #[cfg(feature = "s3-api")]
+            Backend::S3(path) => path.write_data_if_not_exists(data),
         }
-
-        #[cfg(feature = "r2")]
-        if let Some(path) = R2Path::new(self.path()) {
-            return path.write_data_if_not_exists(data);
-        }
-
-        Err(Error::new(self.clone(), Write, UnknownFileSystem))
     }
 }

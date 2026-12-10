@@ -1,8 +1,5 @@
 use crate::Operation::Write;
-#[cfg(feature = "r2")]
-use crate::R2Path;
-use crate::Reason::{FileAlreadyExists, UnknownFileSystem};
-use crate::{Error, FilePath, Headers, LocalPath};
+use crate::{Backend, Error, FilePath, Headers};
 
 impl FilePath {
     //! Write With Headers
@@ -18,11 +15,11 @@ impl FilePath {
     where
         D: AsRef<[u8]>,
     {
-        if self.write_with_headers_if_not_exists(data, headers)? {
-            Ok(())
-        } else {
-            Err(Error::new(self.clone(), Write, FileAlreadyExists))
-        }
+        self.expect_created(
+            Write,
+            self.write_with_headers_if_not_exists(data, headers)?
+                .then_some(()),
+        )
     }
 
     /// Writes the `data` to a new file with the `headers` if the file does not exist.
@@ -35,7 +32,7 @@ impl FilePath {
     /// - Backends with object metadata, such as Cloudflare R2, apply the headers. See `Headers`.
     /// - The local file system ignores the headers.
     /// - A local folder at the path is an error.
-    #[cfg_attr(not(feature = "r2"), allow(unused_variables))]
+    #[cfg_attr(not(feature = "s3-api"), allow(unused_variables))]
     pub fn write_with_headers_if_not_exists<D>(
         &self,
         data: D,
@@ -44,15 +41,10 @@ impl FilePath {
     where
         D: AsRef<[u8]>,
     {
-        if let Some(path) = LocalPath::new(self.path()) {
-            return path.write_data_if_not_exists(data.as_ref());
+        match Backend::of(self.path(), Write)? {
+            Backend::Local(path) => path.write_data_if_not_exists(data.as_ref()),
+            #[cfg(feature = "s3-api")]
+            Backend::S3(path) => path.write_with_headers_if_not_exists(data, headers),
         }
-
-        #[cfg(feature = "r2")]
-        if let Some(path) = R2Path::new(self.path()) {
-            return path.write_with_headers_if_not_exists(data, headers);
-        }
-
-        Err(Error::new(self.clone(), Write, UnknownFileSystem))
     }
 }

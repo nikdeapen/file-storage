@@ -1,8 +1,5 @@
 use crate::Operation::Read;
-#[cfg(feature = "r2")]
-use crate::R2Path;
-use crate::Reason::{FileNotFound, UnknownFileSystem};
-use crate::{Error, FilePath, LocalPath};
+use crate::{Backend, Error, FilePath};
 
 impl FilePath {
     //! Read Vec
@@ -12,11 +9,7 @@ impl FilePath {
     /// # Note
     /// - A missing file fails with `FileNotFound`. See `read_if_exists` for what counts as missing.
     pub fn read_as_vec(&self) -> Result<Vec<u8>, Error> {
-        if let Some(vec) = self.read_as_vec_if_exists()? {
-            Ok(vec)
-        } else {
-            Err(Error::new(self.clone(), Read, FileNotFound))
-        }
+        self.expect_found(Read, self.read_as_vec_if_exists()?)
     }
 
     /// Reads the file as a `Vec` if it exists.
@@ -40,11 +33,7 @@ impl FilePath {
     /// - A missing file fails with `FileNotFound`. See `read_if_exists` for what counts as missing.
     /// - On error the `target` is left as it was.
     pub fn read_to_vec(&self, target: &mut Vec<u8>) -> Result<usize, Error> {
-        if let Some(file_content_len) = self.read_to_vec_if_exists(target)? {
-            Ok(file_content_len)
-        } else {
-            Err(Error::new(self.clone(), Read, FileNotFound))
-        }
+        self.expect_found(Read, self.read_to_vec_if_exists(target)?)
     }
 
     /// Reads the file to the end of the `target` `Vec` if it exists.
@@ -64,15 +53,10 @@ impl FilePath {
 
     /// Reads the file to the `target` `Vec` from its backend.
     fn read_to_vec_from_backend(&self, target: &mut Vec<u8>) -> Result<Option<usize>, Error> {
-        if let Some(path) = LocalPath::new(self.path()) {
-            return path.read_to_vec_if_exists(target);
+        match Backend::of(self.path(), Read)? {
+            Backend::Local(path) => path.read_to_vec_if_exists(target),
+            #[cfg(feature = "s3-api")]
+            Backend::S3(path) => path.read_to_vec_if_exists(target),
         }
-
-        #[cfg(feature = "r2")]
-        if let Some(path) = R2Path::new(self.path()) {
-            return path.read_to_vec_if_exists(target);
-        }
-
-        Err(Error::new(self.clone(), Read, UnknownFileSystem))
     }
 }

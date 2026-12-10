@@ -1,12 +1,12 @@
-use crate::system::r2::r2_path::RUNTIME;
-use crate::system::R2Path;
+use crate::system::s3::s3_path::RUNTIME;
+use crate::system::S3Path;
 use crate::Error;
 use crate::Operation::Copy;
 use crate::Reason::{FileAlreadyExists, FileNotFound};
 use aws_sdk_s3::error::ProvideErrorMetadata;
 use std::fmt::Write;
 
-impl<'a> R2Path<'a> {
+impl<'a> S3Path<'a> {
     //! Copy Constants
 
     /// The header that makes a copy fail if its target exists.
@@ -17,7 +17,7 @@ impl<'a> R2Path<'a> {
     const COPY_IF_NOT_EXISTS: &'static str = "cf-copy-destination-if-none-match";
 }
 
-impl<'a> R2Path<'a> {
+impl<'a> S3Path<'a> {
     //! Copy To
 
     /// See `FilePath::copy_to`.
@@ -25,7 +25,7 @@ impl<'a> R2Path<'a> {
     /// # Note
     /// - It is `false` if R2 cannot do the copy, so the data must stream through this process.
     /// - R2 cannot copy between endpoints, or a file too large for one request.
-    pub(crate) fn copy_to(self, target: R2Path) -> Result<bool, Error> {
+    pub(crate) fn copy_to(self, target: S3Path) -> Result<bool, Error> {
         if self.endpoint != target.endpoint {
             return Ok(false);
         }
@@ -36,7 +36,7 @@ impl<'a> R2Path<'a> {
     ///
     /// # Note
     /// - The headers are copied, since the copy keeps the metadata by default.
-    async fn copy_to_async(self, target: R2Path<'_>) -> Result<bool, Error> {
+    async fn copy_to_async(self, target: S3Path<'_>) -> Result<bool, Error> {
         let result = Self::get_client(self.endpoint)
             .await
             .copy_object()
@@ -58,7 +58,7 @@ impl<'a> R2Path<'a> {
     ///
     /// # Note
     /// - It is `false` if the file is too large for R2 to copy in one request.
-    fn copy_error<E>(self, target: R2Path, error: E) -> Result<bool, Error>
+    fn copy_error<E>(self, target: S3Path, error: E) -> Result<bool, Error>
     where
         E: ProvideErrorMetadata + std::error::Error,
     {
@@ -91,7 +91,7 @@ impl<'a> R2Path<'a> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{R2Path, StoragePath};
+    use crate::{S3Path, StoragePath};
 
     #[test]
     fn copy_source() {
@@ -103,7 +103,7 @@ mod tests {
         for (key, expected) in test_cases {
             let path: String = format!("https://account.r2.cloudflarestorage.com/bucket/{key}");
             let path: StoragePath = StoragePath::parse(path).unwrap();
-            let path: R2Path = R2Path::new(&path).unwrap();
+            let path: S3Path = S3Path::new(&path).unwrap();
             assert_eq!(path.copy_source(), expected, "{key}");
         }
     }

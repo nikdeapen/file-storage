@@ -1,11 +1,6 @@
-use crate::op::file::read::read_op::ReadOp;
-#[cfg(feature = "r2")]
-use crate::op::file::read::read_op::ReadOpInner;
 use crate::Operation::Read;
-use crate::Reason::{UnknownFileSystem, UnsupportedOperation};
-#[cfg(feature = "r2")]
-use crate::{ByteRange, R2Path};
-use crate::{Error, FilePath, FileVersion, LocalPath};
+use crate::Reason::UnsupportedOperation;
+use crate::{Backend, ByteRange, Error, FilePath, FileVersion, ReadOp};
 use std::ops::RangeBounds;
 
 impl FilePath {
@@ -21,7 +16,7 @@ impl FilePath {
     /// # Note
     /// - The range stops at the end of the file, like in `read_range`.
     /// - Local files have no versions. It fails with `UnsupportedOperation`.
-    #[cfg_attr(not(feature = "r2"), allow(unused_variables))]
+    #[cfg_attr(not(feature = "s3-api"), allow(unused_variables))]
     pub fn read_range_if_unchanged<R>(
         &self,
         range: R,
@@ -30,20 +25,13 @@ impl FilePath {
     where
         R: RangeBounds<u64>,
     {
-        if LocalPath::new(self.path()).is_some() {
-            return Err(Error::new(self.clone(), Read, UnsupportedOperation));
+        let range: ByteRange = ByteRange::from_bounds(&range);
+        match Backend::of(self.path(), Read)? {
+            Backend::Local(_) => Err(Error::new(self.clone(), Read, UnsupportedOperation)),
+            #[cfg(feature = "s3-api")]
+            Backend::S3(path) => Ok(path
+                .read_range_if_unchanged(range, version)?
+                .map(ReadOp::new)),
         }
-
-        #[cfg(feature = "r2")]
-        if let Some(path) = R2Path::new(self.path()) {
-            let range: ByteRange = ByteRange::from_bounds(&range);
-            return path.read_range_if_unchanged(range, version).map(|op| {
-                op.map(|op| ReadOp {
-                    inner: ReadOpInner::R2(Box::new(op)),
-                })
-            });
-        }
-
-        Err(Error::new(self.clone(), Read, UnknownFileSystem))
     }
 }

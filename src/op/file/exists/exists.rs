@@ -1,9 +1,5 @@
-use crate::LocalPath;
 use crate::Operation::Exists;
-#[cfg(feature = "r2")]
-use crate::R2Path;
-use crate::Reason::UnknownFileSystem;
-use crate::{Error, FilePath};
+use crate::{Backend, Error, FilePath};
 
 impl FilePath {
     //! Exists
@@ -19,15 +15,10 @@ impl FilePath {
     /// - Local symlinks are followed. A broken link is not a file.
     /// - Anything else at a local path, such as a FIFO or a device, is an error.
     pub fn exists(&self) -> Result<bool, Error> {
-        if let Some(path) = LocalPath::new(self.path()) {
-            return path.exists();
+        match Backend::of(self.path(), Exists)? {
+            Backend::Local(path) => path.exists(),
+            #[cfg(feature = "s3-api")]
+            Backend::S3(path) => path.exists(),
         }
-
-        #[cfg(feature = "r2")]
-        if let Some(path) = R2Path::new(self.path()) {
-            return path.exists();
-        }
-
-        Err(Error::new(self.clone(), Exists, UnknownFileSystem))
     }
 }

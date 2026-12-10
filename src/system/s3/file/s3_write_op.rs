@@ -1,6 +1,6 @@
-use crate::system::r2::r2_path::RUNTIME;
-use crate::system::r2::{sdk_message, R2Headers};
-use crate::system::R2Path;
+use crate::system::s3::s3_path::RUNTIME;
+use crate::system::s3::{sdk_message, with_s3_headers, S3Headers};
+use crate::system::S3Path;
 use crate::Headers;
 use aws_sdk_s3::error::ProvideErrorMetadata;
 use aws_sdk_s3::operation::upload_part::UploadPartOutput;
@@ -9,7 +9,7 @@ use aws_sdk_s3::types::{CompletedMultipartUpload, CompletedPart};
 use bytes::Bytes;
 use std::io;
 
-/// An R2 write operation.
+/// An S3 write operation.
 ///
 /// # Size
 /// - Every part but the last holds `part_size` bytes. R2 needs them to be the same size.
@@ -29,7 +29,7 @@ use std::io;
 /// # Failure
 /// - Once a part fails to upload, every later call returns an error.
 /// - The object is never created with a part missing. Dropping the operation aborts the upload.
-pub(crate) struct R2WriteOp {
+pub(crate) struct S3WriteOp {
     endpoint: String,
     bucket: String,
     key: String,
@@ -46,7 +46,7 @@ pub(crate) struct R2WriteOp {
     failed: bool,
 }
 
-impl R2WriteOp {
+impl S3WriteOp {
     //! Constants
 
     /// The minimum part size for multipart uploads.
@@ -59,7 +59,7 @@ impl R2WriteOp {
     const MAX_PARTS: i32 = 10_000;
 }
 
-impl R2WriteOp {
+impl S3WriteOp {
     //! Failure
 
     /// Checks that no part has failed to upload.
@@ -72,7 +72,7 @@ impl R2WriteOp {
     }
 }
 
-impl R2WriteOp {
+impl S3WriteOp {
     //! Upload
 
     /// Uploads the buffer if it holds a full part.
@@ -100,7 +100,7 @@ impl R2WriteOp {
         }
         let upload_id: String = self.start_upload().await?;
         let body: ByteStream = ByteStream::from(Bytes::from(data));
-        let output: UploadPartOutput = R2Path::get_client(&self.endpoint)
+        let output: UploadPartOutput = S3Path::get_client(&self.endpoint)
             .await
             .upload_part()
             .bucket(&self.bucket)
@@ -123,7 +123,7 @@ impl R2WriteOp {
     }
 }
 
-impl R2WriteOp {
+impl S3WriteOp {
     //! Start
 
     /// Starts the multipart upload with the headers, unless it has started.
@@ -131,18 +131,13 @@ impl R2WriteOp {
         if let Some(upload_id) = &self.upload_id {
             return Ok(upload_id.clone());
         }
-        let headers: R2Headers = R2Headers::from(&std::mem::take(&mut self.headers));
-        let response = R2Path::get_client(&self.endpoint)
+        let headers: S3Headers = S3Headers::from(&std::mem::take(&mut self.headers));
+        let request = S3Path::get_client(&self.endpoint)
             .await
             .create_multipart_upload()
             .bucket(&self.bucket)
-            .key(&self.key)
-            .set_content_type(headers.content_type)
-            .set_cache_control(headers.cache_control)
-            .set_content_encoding(headers.content_encoding)
-            .set_content_disposition(headers.content_disposition)
-            .set_content_language(headers.content_language)
-            .set_metadata(headers.metadata)
+            .key(&self.key);
+        let response = with_s3_headers!(request, headers)
             .send()
             .await
             .map_err(|e| io::Error::other(sdk_message(&e)))?;
@@ -156,11 +151,11 @@ impl R2WriteOp {
     }
 }
 
-impl R2WriteOp {
+impl S3WriteOp {
     //! Construction
 
-    /// Creates the [R2WriteOp]. The upload starts with the first part.
-    pub(in crate::system::r2) fn new(endpoint: &str, bucket: &str, key: &str) -> Self {
+    /// Creates the [S3WriteOp]. The upload starts with the first part.
+    pub(in crate::system::s3) fn new(endpoint: &str, bucket: &str, key: &str) -> Self {
         Self {
             endpoint: endpoint.to_string(),
             bucket: bucket.to_string(),
@@ -177,7 +172,7 @@ impl R2WriteOp {
     }
 }
 
-impl R2WriteOp {
+impl S3WriteOp {
     //! Size Hint
 
     /// Sets the part size so an object of the `size` fits in `MAX_PARTS` parts.
@@ -196,7 +191,7 @@ impl R2WriteOp {
     }
 }
 
-impl R2WriteOp {
+impl S3WriteOp {
     //! Headers
 
     /// Sets the `headers` the object is created with.
@@ -210,7 +205,7 @@ impl R2WriteOp {
     }
 }
 
-impl R2WriteOp {
+impl S3WriteOp {
     //! Close
 
     /// Completes the multipart upload to R2, creating the object.
@@ -240,7 +235,7 @@ impl R2WriteOp {
         let upload: CompletedMultipartUpload = CompletedMultipartUpload::builder()
             .set_parts(Some(parts))
             .build();
-        let result = R2Path::get_client(&self.endpoint)
+        let result = S3Path::get_client(&self.endpoint)
             .await
             .complete_multipart_upload()
             .bucket(&self.bucket)
@@ -261,7 +256,7 @@ impl R2WriteOp {
     }
 }
 
-impl io::Write for R2WriteOp {
+impl io::Write for S3WriteOp {
     /// Buffers as much of the `buf` as fits in the current part.
     ///
     /// # Note
@@ -288,7 +283,7 @@ impl io::Write for R2WriteOp {
     }
 }
 
-impl Drop for R2WriteOp {
+impl Drop for S3WriteOp {
     /// Aborts the multipart upload unless it was completed by `close`.
     ///
     /// # Note
@@ -306,7 +301,7 @@ impl Drop for R2WriteOp {
         let bucket: String = std::mem::take(&mut self.bucket);
         let key: String = std::mem::take(&mut self.key);
         let abort = async move {
-            let _result = R2Path::get_client(&endpoint)
+            let _result = S3Path::get_client(&endpoint)
                 .await
                 .abort_multipart_upload()
                 .bucket(&bucket)
@@ -326,7 +321,7 @@ impl Drop for R2WriteOp {
 
 #[cfg(test)]
 mod tests {
-    use super::R2WriteOp;
+    use super::S3WriteOp;
     use crate::Headers;
     use std::io::Write;
 
@@ -334,15 +329,15 @@ mod tests {
     ///
     /// # Note
     /// - It is marked completed so dropping it does not abort an upload.
-    fn offline_op() -> R2WriteOp {
-        R2WriteOp {
+    fn offline_op() -> S3WriteOp {
+        S3WriteOp {
             endpoint: String::default(),
             bucket: String::default(),
             key: String::default(),
             upload_id: None,
             headers: Headers::default(),
             buffer: Vec::default(),
-            part_size: R2WriteOp::MIN_PART_SIZE,
+            part_size: S3WriteOp::MIN_PART_SIZE,
             part_number: 1,
             completed_parts: Vec::default(),
             completed: true,
@@ -352,12 +347,12 @@ mod tests {
 
     #[test]
     fn write_takes_at_most_one_part() {
-        let mut op: R2WriteOp = offline_op();
-        let data: Vec<u8> = vec![0u8; R2WriteOp::MIN_PART_SIZE + 10];
+        let mut op: S3WriteOp = offline_op();
+        let data: Vec<u8> = vec![0u8; S3WriteOp::MIN_PART_SIZE + 10];
 
         assert_eq!(op.write(&data[..10]).unwrap(), 10);
-        assert_eq!(op.write(&data).unwrap(), R2WriteOp::MIN_PART_SIZE - 10);
-        assert_eq!(op.buffer.len(), R2WriteOp::MIN_PART_SIZE);
+        assert_eq!(op.write(&data).unwrap(), S3WriteOp::MIN_PART_SIZE - 10);
+        assert_eq!(op.buffer.len(), S3WriteOp::MIN_PART_SIZE);
         assert_eq!(op.write(&[]).unwrap(), 0);
     }
 
@@ -372,7 +367,7 @@ mod tests {
             (u64::MAX, 5 * 1024 * MIB),
         ];
         for (size, expected) in test_cases {
-            let mut op: R2WriteOp = offline_op();
+            let mut op: S3WriteOp = offline_op();
             op.set_size_hint(size);
             assert_eq!(op.part_size as u64, expected, "{size}");
         }
@@ -380,15 +375,15 @@ mod tests {
 
     #[test]
     fn size_hint_is_ignored_after_a_write() {
-        let mut op: R2WriteOp = offline_op();
+        let mut op: S3WriteOp = offline_op();
         op.write_all(b"data").unwrap();
         op.set_size_hint(u64::MAX);
-        assert_eq!(op.part_size, R2WriteOp::MIN_PART_SIZE);
+        assert_eq!(op.part_size, S3WriteOp::MIN_PART_SIZE);
     }
 
     #[test]
     fn write_takes_at_most_one_hinted_part() {
-        let mut op: R2WriteOp = offline_op();
+        let mut op: S3WriteOp = offline_op();
         op.set_size_hint(10_000 * 6 * 1024 * 1024);
         let data: Vec<u8> = vec![0u8; 7 * 1024 * 1024];
 
@@ -399,11 +394,11 @@ mod tests {
     #[test]
     fn headers_are_ignored_after_a_write() {
         let headers: Headers = Headers::new().with_header("Content-Type", "text/plain");
-        let mut op: R2WriteOp = offline_op();
+        let mut op: S3WriteOp = offline_op();
         op.set_headers(&headers);
         assert_eq!(op.headers, headers);
 
-        let mut op: R2WriteOp = offline_op();
+        let mut op: S3WriteOp = offline_op();
         op.write_all(b"data").unwrap();
         op.set_headers(&headers);
         assert!(op.headers.is_empty());
@@ -411,7 +406,7 @@ mod tests {
 
     #[test]
     fn failed_op_rejects_everything() {
-        let mut op: R2WriteOp = offline_op();
+        let mut op: S3WriteOp = offline_op();
         op.failed = true;
 
         assert!(op.write(b"data").is_err());
@@ -421,9 +416,9 @@ mod tests {
 
     #[test]
     fn too_many_parts_fails() {
-        let mut op: R2WriteOp = offline_op();
-        op.part_number = R2WriteOp::MAX_PARTS + 1;
-        op.buffer = vec![0u8; R2WriteOp::MIN_PART_SIZE];
+        let mut op: S3WriteOp = offline_op();
+        op.part_number = S3WriteOp::MAX_PARTS + 1;
+        op.buffer = vec![0u8; S3WriteOp::MIN_PART_SIZE];
 
         assert!(op.write(b"data").is_err());
         assert!(op.failed);

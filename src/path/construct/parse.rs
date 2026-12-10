@@ -1,5 +1,5 @@
-#[cfg(feature = "r2")]
-use crate::R2Path;
+#[cfg(feature = "s3-api")]
+use crate::S3Path;
 use crate::{Error, StoragePath};
 use std::io;
 
@@ -33,8 +33,8 @@ impl StoragePath {
             return Self::parse_windows(s);
         }
 
-        #[cfg(feature = "r2")]
-        if R2Path::is_r2_url(s) {
+        #[cfg(feature = "s3-api")]
+        if S3Path::is_r2_url(s) {
             return Self::parse_r2(path.into());
         }
 
@@ -116,12 +116,12 @@ impl StoragePath {
     ///
     /// # Note
     /// - A bucket URL without its last `/` gets one. It is the bucket's root folder.
-    #[cfg(feature = "r2")]
+    #[cfg(feature = "s3-api")]
     fn parse_r2(mut path: String) -> Result<Self, io::Error> {
-        if R2Path::base_len(&path).is_none() && R2Path::base_len(&format!("{path}/")).is_some() {
+        if S3Path::base_len(&path).is_none() && S3Path::base_len(&format!("{path}/")).is_some() {
             path.push('/');
         }
-        let base_len: usize = R2Path::base_len(&path).ok_or_else(|| Error::invalid_path(&path))?;
+        let base_len: usize = S3Path::base_len(&path).ok_or_else(|| Error::invalid_path(&path))?;
         Ok(unsafe { Self::new(path, base_len, '/') })
     }
 }
@@ -318,7 +318,7 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "r2")]
+    #[cfg(feature = "s3-api")]
     #[test]
     fn parse_r2() {
         let path: StoragePath =
@@ -333,7 +333,7 @@ mod tests {
         assert!(path.is_file());
     }
 
-    #[cfg(feature = "r2")]
+    #[cfg(feature = "s3-api")]
     #[test]
     fn parse_r2_jurisdiction() {
         let path: StoragePath =
@@ -346,7 +346,7 @@ mod tests {
         assert_eq!(path.relative_path(), "file.txt");
     }
 
-    #[cfg(feature = "r2")]
+    #[cfg(feature = "s3-api")]
     #[test]
     fn parse_r2_bucket_without_slash() {
         let path: StoragePath =
@@ -362,7 +362,7 @@ mod tests {
         assert_eq!(file.relative_path(), "file.txt");
     }
 
-    #[cfg(feature = "r2")]
+    #[cfg(feature = "s3-api")]
     #[test]
     fn parse_r2_invalid_is_invalid_input() {
         for path in [
@@ -379,7 +379,7 @@ mod tests {
         }
     }
 
-    #[cfg(not(feature = "r2"))]
+    #[cfg(not(feature = "s3-api"))]
     #[test]
     fn parse_r2_without_feature_is_unsupported() {
         let path: &str = "https://account.r2.cloudflarestorage.com/bucket/file.txt";

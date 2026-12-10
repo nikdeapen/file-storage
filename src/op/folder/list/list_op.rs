@@ -1,12 +1,12 @@
 use crate::LocalListOp;
-#[cfg(feature = "r2")]
-use crate::R2ListOp;
+#[cfg(feature = "s3-api")]
+use crate::S3ListOp;
 use crate::{Error, FolderEntry};
 use std::fmt::{Debug, Formatter};
 
 /// A list operation.
 pub struct ListOp {
-    pub(in crate::op) inner: ListOpInner,
+    inner: ListOpInner,
 }
 
 /// A file-system-specific list operation.
@@ -14,9 +14,34 @@ pub(in crate::op) enum ListOpInner {
     /// A local list operation.
     Local(LocalListOp),
 
-    /// A Cloudflare R2 list operation.
-    #[cfg(feature = "r2")]
-    R2(R2ListOp),
+    /// An S3 API list operation, such as on Cloudflare R2.
+    #[cfg(feature = "s3-api")]
+    S3(S3ListOp),
+}
+
+impl ListOp {
+    //! Construction
+
+    /// Creates the [ListOp] from a file-system-specific `list` operation.
+    pub(in crate::op) fn new<I>(op: I) -> Self
+    where
+        I: Into<ListOpInner>,
+    {
+        Self { inner: op.into() }
+    }
+}
+
+impl From<LocalListOp> for ListOpInner {
+    fn from(op: LocalListOp) -> Self {
+        Self::Local(op)
+    }
+}
+
+#[cfg(feature = "s3-api")]
+impl From<S3ListOp> for ListOpInner {
+    fn from(op: S3ListOp) -> Self {
+        Self::S3(op)
+    }
 }
 
 impl Debug for ListOp {
@@ -31,8 +56,8 @@ impl Iterator for ListOp {
     fn next(&mut self) -> Option<Self::Item> {
         match &mut self.inner {
             ListOpInner::Local(op) => op.next(),
-            #[cfg(feature = "r2")]
-            ListOpInner::R2(op) => op.next(),
+            #[cfg(feature = "s3-api")]
+            ListOpInner::S3(op) => op.next(),
         }
     }
 }

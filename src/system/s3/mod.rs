@@ -1,13 +1,13 @@
 pub(crate) use file::*;
 pub(crate) use folder::*;
-pub(crate) use r2_path::*;
+pub(crate) use s3_path::*;
 
 mod file;
 mod folder;
-mod r2_path;
+mod s3_path;
 
-use r2_headers::*;
+use s3_headers::*;
 use sdk_message::*;
 
-mod r2_headers;
+mod s3_headers;
 mod sdk_message;

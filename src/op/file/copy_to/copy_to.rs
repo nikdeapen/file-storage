@@ -1,5 +1,5 @@
-#[cfg(feature = "r2")]
-use crate::R2Path;
+#[cfg(feature = "s3-api")]
+use crate::S3Path;
 use crate::{Error, FilePath, Operation, ReadOp, WriteOp};
 
 impl FilePath {
@@ -17,8 +17,8 @@ impl FilePath {
     /// - Any other copy streams the data through this process.
     /// - Cloudflare R2 headers are copied. A local copy is a new file with default permissions.
     pub fn copy_to(&self, target: &FilePath) -> Result<(), Error> {
-        #[cfg(feature = "r2")]
-        if let (Some(path), Some(target)) = (R2Path::new(self.path()), R2Path::new(target.path())) {
+        #[cfg(feature = "s3-api")]
+        if let (Some(path), Some(target)) = (S3Path::new(self.path()), S3Path::new(target.path())) {
             if path.copy_to(target)? {
                 return Ok(());
             }

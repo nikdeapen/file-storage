@@ -1,8 +1,6 @@
 use crate::Operation::Write;
-#[cfg(feature = "r2")]
-use crate::R2Path;
-use crate::Reason::{UnknownFileSystem, UnsupportedOperation};
-use crate::{Error, FilePath, FileVersion, Headers, LocalPath};
+use crate::Reason::UnsupportedOperation;
+use crate::{Backend, Error, FilePath, FileVersion, Headers};
 
 impl FilePath {
     //! Overwrite With Headers If Unchanged
@@ -17,7 +15,7 @@ impl FilePath {
     ///
     /// # Note
     /// - Local files have no versions. It fails with `UnsupportedOperation`.
-    #[cfg_attr(not(feature = "r2"), allow(unused_variables))]
+    #[cfg_attr(not(feature = "s3-api"), allow(unused_variables))]
     pub fn overwrite_with_headers_if_unchanged<D>(
         &self,
         data: D,
@@ -27,15 +25,12 @@ impl FilePath {
     where
         D: AsRef<[u8]>,
     {
-        if LocalPath::new(self.path()).is_some() {
-            return Err(Error::new(self.clone(), Write, UnsupportedOperation));
+        match Backend::of(self.path(), Write)? {
+            Backend::Local(_) => Err(Error::new(self.clone(), Write, UnsupportedOperation)),
+            #[cfg(feature = "s3-api")]
+            Backend::S3(path) => {
+                path.overwrite_with_headers_if_unchanged(data.as_ref(), headers, version)
+            }
         }
-
-        #[cfg(feature = "r2")]
-        if let Some(path) = R2Path::new(self.path()) {
-            return path.overwrite_with_headers_if_unchanged(data.as_ref(), headers, version);
-        }
-
-        Err(Error::new(self.clone(), Write, UnknownFileSystem))
     }
 }

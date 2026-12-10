@@ -1,5 +1,5 @@
 use crate::Operation::Read;
-use crate::Reason::{FileContentNotUtf8, FileNotFound};
+use crate::Reason::FileContentNotUtf8;
 use crate::{Error, FilePath};
 
 /// A drop guard that truncates a `Vec<u8>` to its original length if not disarmed.
@@ -49,11 +49,7 @@ impl FilePath {
     /// - A missing file fails with `FileNotFound`. See `read_if_exists` for what counts as missing.
     /// - Content that is not UTF-8 fails with `FileContentNotUtf8`.
     pub fn read_as_string(&self) -> Result<String, Error> {
-        if let Some(file_content) = self.read_as_string_if_exists()? {
-            Ok(file_content)
-        } else {
-            Err(Error::new(self.clone(), Read, FileNotFound))
-        }
+        self.expect_found(Read, self.read_as_string_if_exists()?)
     }
 
     /// Reads the file as a `String` if it exists.
@@ -80,11 +76,7 @@ impl FilePath {
     /// - Content that is not UTF-8 fails with `FileContentNotUtf8`.
     /// - On error the `target` is left as it was.
     pub fn read_to_string(&self, target: &mut String) -> Result<usize, Error> {
-        if let Some(file_content_len) = self.read_to_string_if_exists(target)? {
-            Ok(file_content_len)
-        } else {
-            Err(Error::new(self.clone(), Read, FileNotFound))
-        }
+        self.expect_found(Read, self.read_to_string_if_exists(target)?)
     }
 
     /// Reads the file to the end of the `target` `String` if it exists.

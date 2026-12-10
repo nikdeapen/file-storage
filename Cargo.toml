@@ -22,7 +22,9 @@ module_inception = "allow"
 must_use_candidate = "warn"
 
 [features]
-r2 = [
+r2 = ["s3-api"]
+# The S3 API that the providers above share. Enable a provider instead.
+s3-api = [
     "dep:aws-config",
     "dep:aws-sdk-s3",
     "dep:aws-smithy-async",

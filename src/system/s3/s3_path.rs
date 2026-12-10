@@ -1,4 +1,4 @@
-use crate::system::r2::sdk_message;
+use crate::system::s3::sdk_message;
 use crate::{Error, Operation, StoragePath};
 use aws_config::{BehaviorVersion, Region};
 use aws_sdk_s3::config::Credentials;
@@ -20,7 +20,7 @@ static R2_CLIENTS: LazyLock<DashMap<String, (Option<Credentials>, Client)>> =
     LazyLock::new(DashMap::new);
 
 /// Runs the SDK's async calls behind the sync API.
-pub(in crate::system::r2) static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
+pub(in crate::system::s3) static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
     Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -30,14 +30,14 @@ pub(in crate::system::r2) static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
 /// A Cloudflare R2 path.
 #[must_use]
 #[derive(Copy, Clone, Ord, PartialOrd, Eq, PartialEq, Hash, Debug)]
-pub(crate) struct R2Path<'a> {
-    pub(in crate::system::r2) path: &'a StoragePath,
-    pub(in crate::system::r2) endpoint: &'a str,
-    pub(in crate::system::r2) bucket: &'a str,
-    pub(in crate::system::r2) key: &'a str,
+pub(crate) struct S3Path<'a> {
+    pub(in crate::system::s3) path: &'a StoragePath,
+    pub(in crate::system::s3) endpoint: &'a str,
+    pub(in crate::system::s3) bucket: &'a str,
+    pub(in crate::system::s3) key: &'a str,
 }
 
-impl<'a> R2Path<'a> {
+impl<'a> S3Path<'a> {
     //! Constants
 
     /// The `https://` path prefix. (all paths must use `https`)
@@ -47,7 +47,7 @@ impl<'a> R2Path<'a> {
     const R2_HOST: &'static str = ".r2.cloudflarestorage.com";
 }
 
-impl<'a> R2Path<'a> {
+impl<'a> S3Path<'a> {
     //! Parse
 
     /// Checks if the `path` is a URL on the Cloudflare R2 host.
@@ -119,10 +119,10 @@ impl<'a> R2Path<'a> {
     }
 }
 
-impl<'a> R2Path<'a> {
+impl<'a> S3Path<'a> {
     //! Construction
 
-    /// Creates the [R2Path].
+    /// Creates the [S3Path].
     ///
     /// # Note
     /// - It is `None` if the `path` is not a valid Cloudflare R2 path.
@@ -136,7 +136,7 @@ impl<'a> R2Path<'a> {
     }
 }
 
-impl<'a> R2Path<'a> {
+impl<'a> S3Path<'a> {
     //! Client
 
     /// Sets the credentials of the `account_id`.
@@ -189,11 +189,11 @@ impl<'a> R2Path<'a> {
     }
 }
 
-impl<'a> R2Path<'a> {
+impl<'a> S3Path<'a> {
     //! Errors
 
     /// Creates an error for the `operation` from an SDK `error`.
-    pub(in crate::system::r2) fn sdk_error<E>(self, operation: Operation, error: E) -> Error
+    pub(in crate::system::s3) fn sdk_error<E>(self, operation: Operation, error: E) -> Error
     where
         E: ProvideErrorMetadata + std::error::Error,
     {
@@ -203,7 +203,7 @@ impl<'a> R2Path<'a> {
 
 #[cfg(test)]
 mod tests {
-    use crate::R2Path;
+    use crate::S3Path;
 
     #[test]
     fn parse_parts() {
@@ -224,7 +224,7 @@ mod tests {
             ),
         ];
         for (path, expected) in test_cases {
-            assert_eq!(R2Path::parse_parts(path), Some(expected), "{path}");
+            assert_eq!(S3Path::parse_parts(path), Some(expected), "{path}");
         }
     }
 
@@ -249,7 +249,7 @@ mod tests {
             "https://account.r2.cloudflarestorage.com//",
         ];
         for path in paths {
-            assert_eq!(R2Path::parse_parts(path), None, "{path}");
+            assert_eq!(S3Path::parse_parts(path), None, "{path}");
         }
     }
 
@@ -264,7 +264,7 @@ mod tests {
             "https://.r2.cloudflarestorage.com/bucket/",
             "https://account.r2.cloudflarestorage.com/Bucket/",
         ] {
-            assert!(R2Path::is_r2_url(path), "{path}");
+            assert!(S3Path::is_r2_url(path), "{path}");
         }
         for path in [
             "https://example.com/bucket/",
@@ -273,13 +273,13 @@ mod tests {
             "/unix/path",
             "",
         ] {
-            assert!(!R2Path::is_r2_url(path), "{path}");
+            assert!(!S3Path::is_r2_url(path), "{path}");
         }
     }
 
     #[test]
     fn credentials() {
-        R2Path::set_credentials("credentialstest", "key", "secret");
+        S3Path::set_credentials("credentialstest", "key", "secret");
         let test_cases: [(&str, bool); 3] = [
             ("https://credentialstest.r2.cloudflarestorage.com", true),
             ("https://credentialstest.eu.r2.cloudflarestorage.com", true),
@@ -287,7 +287,7 @@ mod tests {
         ];
         for (endpoint, expected) in test_cases {
             assert_eq!(
-                R2Path::credentials(endpoint).is_some(),
+                S3Path::credentials(endpoint).is_some(),
                 expected,
                 "{endpoint}"
             );
@@ -297,7 +297,7 @@ mod tests {
     #[test]
     fn base_len() {
         let path: &str = "https://account.r2.cloudflarestorage.com/bucket/file.txt";
-        assert_eq!(R2Path::base_len(path), Some(path.len() - "file.txt".len()));
-        assert_eq!(R2Path::base_len("/unix/path"), None);
+        assert_eq!(S3Path::base_len(path), Some(path.len() - "file.txt".len()));
+        assert_eq!(S3Path::base_len("/unix/path"), None);
     }
 }

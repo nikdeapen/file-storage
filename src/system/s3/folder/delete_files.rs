@@ -1,14 +1,14 @@
-use crate::system::r2::r2_path::RUNTIME;
-use crate::system::R2Path;
+use crate::system::s3::folder::list_pages::Pages;
+use crate::system::s3::s3_path::RUNTIME;
+use crate::system::S3Path;
 use crate::Error;
 use crate::Operation::DeleteFiles;
 use aws_sdk_s3::error::BuildError;
 use aws_sdk_s3::operation::delete_objects::DeleteObjectsOutput;
 use aws_sdk_s3::types::{Delete, ObjectIdentifier};
 use aws_sdk_s3::Client;
-use aws_smithy_async::future::pagination_stream::PaginationStream;
 
-impl<'a> R2Path<'a> {
+impl<'a> S3Path<'a> {
     //! Delete Files
 
     /// See `FolderPath::delete_files`.
@@ -22,12 +22,7 @@ impl<'a> R2Path<'a> {
             Error::from_source(self.path.clone(), DeleteFiles, std::io::Error::other(error))
         };
         let client: Client = Self::get_client(self.endpoint).await;
-        let mut pages: PaginationStream<_> = client
-            .list_objects_v2()
-            .bucket(self.bucket)
-            .prefix(self.key)
-            .into_paginator()
-            .send();
+        let mut pages: Pages = self.list_pages("", false).await;
 
         while let Some(page) = pages
             .try_next()

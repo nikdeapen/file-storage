@@ -1,25 +1,20 @@
-use crate::system::r2::r2_path::RUNTIME;
-use crate::system::r2::sdk_message;
-use crate::system::R2Path;
-use crate::Operation::List;
-use crate::{Error, FolderEntry, FolderPath, StoragePath};
-use aws_sdk_s3::config::http::HttpResponse;
-use aws_sdk_s3::error::SdkError;
-use aws_sdk_s3::operation::list_objects_v2::{ListObjectsV2Error, ListObjectsV2Output};
-use aws_sdk_s3::Client;
-use aws_smithy_async::future::pagination_stream::PaginationStream;
+use crate::system::s3::folder::list_pages::Pages;
+use crate::system::s3::s3_path::RUNTIME;
+use crate::system::s3::sdk_message;
+use crate::system::S3Path;
+use crate::Operation::{List, ListFiles};
+use crate::{Error, FolderEntry, FolderPath, Operation, StoragePath};
+use aws_sdk_s3::operation::list_objects_v2::ListObjectsV2Output;
 
-/// The pages of an R2 listing.
-type Pages =
-    PaginationStream<Result<ListObjectsV2Output, SdkError<ListObjectsV2Error, HttpResponse>>>;
-
-/// An R2 list operation.
+/// An S3 list operation.
 ///
 /// # Note
-/// - It lists with the `/` delimiter. R2 sends the keys directly in the folder as files.
-/// - It sends each shared start of the deeper keys, up to the next `/`, as a folder.
-pub(crate) struct R2ListOp {
+/// - With the `/` delimiter, the keys directly in the folder are files.
+/// - Each shared start of the deeper keys, up to the next `/`, is then a folder.
+/// - Without it, every key beneath the folder is a file.
+pub(crate) struct S3ListOp {
     root: FolderPath,
+    operation: Operation,
 
     /// The bucket's root folder. Each key is appended to it.
     bucket_root: StoragePath,
@@ -30,24 +25,27 @@ pub(crate) struct R2ListOp {
     pages: Pages,
 }
 
-impl R2ListOp {
+impl S3ListOp {
     //! Construction
 
-    /// Creates the [R2ListOp].
-    pub(in crate::system::r2) async fn from_async(path: R2Path<'_>) -> Result<Self, Error> {
+    /// Creates the [S3ListOp].
+    ///
+    /// # Note
+    /// - Only the keys that start with the `prefix` after the `path` are listed.
+    /// - It is `delimited` by `/` for a `List`. Otherwise it is a `ListFiles`.
+    pub(in crate::system::s3) async fn from_async(
+        path: S3Path<'_>,
+        prefix: &str,
+        delimited: bool,
+    ) -> Result<Self, Error> {
+        let operation: Operation = if delimited { List } else { ListFiles };
         let root: FolderPath = path.path.clone().to_folder()?;
         let bucket_root: StoragePath = StoragePath::parse(root.base_path())
-            .map_err(|e| Error::from_source(root.clone(), List, e))?;
-        let client: Client = R2Path::get_client(path.endpoint).await;
-        let pages: Pages = client
-            .list_objects_v2()
-            .bucket(path.bucket)
-            .prefix(path.key)
-            .delimiter("/")
-            .into_paginator()
-            .send();
+            .map_err(|e| Error::from_source(root.clone(), operation, e))?;
+        let pages: Pages = path.list_pages(prefix, delimited).await;
         Ok(Self {
             root,
+            operation,
             bucket_root,
             entries: Vec::default(),
             finished: false,
@@ -56,17 +54,17 @@ impl R2ListOp {
     }
 }
 
-impl R2ListOp {
+impl S3ListOp {
     //! Pagination
 
-    /// Fetches the next page of results from R2.
+    /// Fetches the next page of results.
     ///
     /// # Note
     /// - It is `true` if a page was fetched. It is `false` if there are no more pages.
     fn fetch_next_page(&mut self) -> Result<bool, Error> {
         RUNTIME.block_on(async {
             let page = self.pages.try_next().await.map_err(|error| {
-                Error::from_message(self.root.clone(), List, sdk_message(&error))
+                Error::from_message(self.root.clone(), self.operation, sdk_message(&error))
             })?;
             let Some(page) = page else {
                 return Ok(false);
@@ -79,8 +77,8 @@ impl R2ListOp {
     /// Gets the entries of the `page`, in reverse order.
     ///
     /// # Note
-    /// - R2 sends the files and the folders apart. Each is sorted, so they are merged here.
-    /// - The folder's own marker is the only file key that ends with `/`. It is skipped.
+    /// - The files and the folders are sent apart. Each is sorted, so they are merged here.
+    /// - Keys ending with `/` are folder markers, not files. They are skipped.
     fn page_entries(&self, page: ListObjectsV2Output) -> Result<Vec<FolderEntry>, Error> {
         let files = page
             .contents
@@ -107,14 +105,14 @@ impl R2ListOp {
         path.to_file().map(FolderEntry::File).map_err(|error| {
             Error::from_message(
                 self.root.clone(),
-                List,
+                self.operation,
                 format!("the listed path is not a file path: {}", error.path()),
             )
         })
     }
 }
 
-impl Iterator for R2ListOp {
+impl Iterator for S3ListOp {
     type Item = Result<FolderEntry, Error>;
 
     fn next(&mut self) -> Option<Self::Item> {
