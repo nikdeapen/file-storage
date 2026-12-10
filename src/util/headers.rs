@@ -6,12 +6,12 @@ use std::hash::{Hash, Hasher};
 /// # Names
 /// - Names ignore letter case, like in HTTP. Each keeps the case it was added with.
 /// - A set holds one header per name. Adding a name again replaces the header and its case.
-/// - Names and values are not checked. R2 may reject an invalid one when the file is written.
+/// - Names and values are not checked. S3 may reject an invalid one when the file is written.
 ///
-/// # Cloudflare R2
+/// # S3
 /// - The object's own headers are `Content-Type`, `Cache-Control` and `Content-Encoding`.
 /// - `Content-Disposition` and `Content-Language` are the object's own headers too.
-/// - Any other header is stored as custom metadata. R2 receives it as `x-amz-meta-{name}`.
+/// - Any other header is stored as custom metadata. S3 receives it as `x-amz-meta-{name}`.
 #[must_use]
 #[derive(Clone, Debug, Default)]
 pub struct Headers {

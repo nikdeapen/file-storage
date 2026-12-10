@@ -9,7 +9,7 @@ impl FilePath {
     /// # Note
     /// - It fails with `FileAlreadyExists` if the file already exists.
     /// - The file is created atomically. See `write_with_headers_if_not_exists`.
-    /// - Backends with object metadata, such as Cloudflare R2, apply the headers. See `Headers`.
+    /// - Backends with object metadata, such as S3, apply the headers. See `Headers`.
     /// - The local file system ignores the headers.
     pub fn write_with_headers<D>(&self, data: D, headers: &Headers) -> Result<(), Error>
     where
@@ -29,7 +29,7 @@ impl FilePath {
     ///
     /// # Note
     /// - It is `true` if the file was written. It is `false` if the file already exists.
-    /// - Backends with object metadata, such as Cloudflare R2, apply the headers. See `Headers`.
+    /// - Backends with object metadata, such as S3, apply the headers. See `Headers`.
     /// - The local file system ignores the headers.
     /// - A local folder at the path is an error.
     #[cfg_attr(not(feature = "s3-api"), allow(unused_variables))]

@@ -1,6 +1,6 @@
 use std::fmt::{Display, Formatter};
 
-/// The version of a file, such as a Cloudflare R2 ETag.
+/// The version of a file, such as an S3 ETag.
 ///
 /// # Note
 /// - A version changes when the file's content changes. It is opaque.

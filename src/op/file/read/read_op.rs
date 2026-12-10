@@ -14,7 +14,7 @@ pub(in crate::op) enum ReadOpInner {
     /// A local read operation.
     Local(LocalReadOp),
 
-    /// An S3 API read operation, such as on Cloudflare R2.
+    /// An S3 API read operation, such as on Cloudflare R2 or AWS S3.
     #[cfg(feature = "s3-api")]
     S3(Box<S3ReadOp>),
 }
@@ -59,7 +59,7 @@ impl ReadOp {
     /// - It is the version of the data this operation reads.
     /// - See `FilePath::overwrite_with_headers_if_unchanged`.
     /// - It is `None` if the file system has no versions, like the local one.
-    /// - It is `None` for a Cloudflare R2 range that starts past the end of the file.
+    /// - It is `None` for an S3 range that starts past the end of the file.
     #[must_use]
     pub fn version(&self) -> Option<&FileVersion> {
         match &self.inner {

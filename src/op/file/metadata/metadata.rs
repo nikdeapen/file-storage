@@ -17,7 +17,7 @@ impl FilePath {
     /// # Note
     /// - It is `None` if the file does not exist, like in `exists`.
     /// - A local folder at the path is not a file. It is `None`.
-    /// - On Cloudflare R2 a missing bucket looks like a missing file. It is `None`.
+    /// - On S3 a missing bucket looks like a missing file. It is `None`.
     /// - Anything else at a local path, such as a FIFO or a device, is an error.
     pub fn metadata_if_exists(&self) -> Result<Option<FileMetadata>, Error> {
         match Backend::of(self.path(), Operation::Metadata)? {

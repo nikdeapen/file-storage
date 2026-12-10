@@ -19,6 +19,9 @@ jobs:
           - name: r2
             os: ubuntu-latest
             features: "--features r2"
+          - name: s3
+            os: ubuntu-latest
+            features: "--features s3"
           - name: all features
             os: ubuntu-latest
             features: "--all-features"

@@ -9,9 +9,9 @@ impl FolderPath {
     /// # Note
     /// - Every file beneath the folder is listed, not just the files directly in it.
     /// - The files are sorted by the bytes of their paths.
-    /// - A missing folder lists nothing. On Cloudflare R2 a missing bucket is an error.
+    /// - A missing folder lists nothing. On S3 a missing bucket is an error.
     /// - The listing ends after its first error.
-    /// - Cloudflare R2 keys that end with `/` are folder markers. They are skipped.
+    /// - S3 keys that end with `/` are folder markers. They are skipped.
     /// - Local symlinks are followed. A file in a linked folder is listed under the link's path.
     /// - A link back to a folder being listed is skipped.
     /// - Local entries that are neither files nor folders, such as sockets, are skipped.
@@ -26,7 +26,7 @@ impl FolderPath {
     /// - The `prefix` is matched to the path after the folder, such as `logs/2026-`.
     /// - Its separators must be the folder's `file_separator`.
     /// - It lists like `list_files` otherwise.
-    /// - Cloudflare R2 sends only the matching files. A local listing skips the other folders.
+    /// - S3 sends only the matching files. A local listing skips the other folders.
     pub fn list_files_with_prefix<S>(&self, prefix: S) -> Result<ListFilesOp, Error>
     where
         S: AsRef<str>,

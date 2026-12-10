@@ -20,7 +20,7 @@ use std::io;
 /// - On Unix `close` syncs the file's folders after moving it into place.
 /// - If that sync fails, the file is in place but `close` still returns the error.
 ///
-/// # Cloudflare R2
+/// # S3
 /// - `write` may take only part of the buffer. Use `write_all` to write everything.
 /// - Without a size hint, an object can hold at most about 48.8 GiB. See `set_size_hint`.
 pub struct WriteOp {
@@ -35,7 +35,7 @@ pub(in crate::op) enum WriteOpInner {
     /// A local write operation.
     Local(LocalWriteOp),
 
-    /// An S3 API write operation, such as on Cloudflare R2.
+    /// An S3 API write operation, such as on Cloudflare R2 or AWS S3.
     #[cfg(feature = "s3-api")]
     S3(S3WriteOp),
 }
@@ -105,7 +105,7 @@ impl WriteOp {
     ///
     /// # Note
     /// - Set them before writing. They are ignored once data has been written.
-    /// - Cloudflare R2 stores them with the object. Local writes ignore them. See `Headers`.
+    /// - S3 stores them with the object. Local writes ignore them. See `Headers`.
     pub fn set_headers(&mut self, headers: &Headers) {
         match &mut self.inner {
             WriteOpInner::Local(_) => {
@@ -131,7 +131,7 @@ impl WriteOp {
     ///
     /// # Note
     /// - Set it before writing. It is ignored once data has been written.
-    /// - Cloudflare R2 picks its part size from it, so an object can grow past about 48.8 GiB.
+    /// - An S3 write picks its part size from it, so an object can grow past about 48.8 GiB.
     /// - Local writes ignore it.
     pub fn set_size_hint(&mut self, size: u64) {
         match &mut self.inner {

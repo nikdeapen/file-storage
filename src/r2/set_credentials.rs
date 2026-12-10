@@ -1,4 +1,4 @@
-use crate::S3Path;
+use crate::system::S3Service;
 
 /// Sets the credentials of the Cloudflare R2 `account_id`.
 ///
@@ -7,5 +7,5 @@ use crate::S3Path;
 /// - An account without them uses the default AWS credentials, such as `AWS_ACCESS_KEY_ID`.
 /// - Setting them again replaces them for the requests that follow.
 pub fn set_credentials(account_id: &str, access_key_id: &str, secret_access_key: &str) {
-    S3Path::set_credentials(account_id, access_key_id, secret_access_key);
+    S3Service::set_r2_credentials(account_id, access_key_id, secret_access_key);
 }

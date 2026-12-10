@@ -15,6 +15,8 @@ impl StoragePath {
     /// - A Cloudflare R2 path starts with `https://{account}.r2.cloudflarestorage.com/{bucket}/`.
     /// - A Cloudflare R2 jurisdiction like `eu` goes after the account, as in `{account}.eu.r2`.
     /// - Cloudflare R2 paths need the `r2` feature.
+    /// - An AWS S3 path starts with `https://{bucket}.s3.{region}.amazonaws.com/`.
+    /// - AWS S3 paths need the `s3` feature.
     ///
     /// # Errors
     /// - A path in none of these formats fails with `Unsupported`.
@@ -34,8 +36,8 @@ impl StoragePath {
         }
 
         #[cfg(feature = "s3-api")]
-        if S3Path::is_r2_url(s) {
-            return Self::parse_r2(path.into());
+        if S3Path::is_s3_url(s) {
+            return Self::parse_s3(path.into());
         }
 
         Err(Error::unknown_file_system(s))
@@ -112,12 +114,12 @@ impl StoragePath {
         (!component.is_empty()).then_some(component.len() + 1)
     }
 
-    /// Parses a Cloudflare R2 path.
+    /// Parses an S3 path, such as on Cloudflare R2 or AWS S3.
     ///
     /// # Note
     /// - A bucket URL without its last `/` gets one. It is the bucket's root folder.
     #[cfg(feature = "s3-api")]
-    fn parse_r2(mut path: String) -> Result<Self, io::Error> {
+    fn parse_s3(mut path: String) -> Result<Self, io::Error> {
         if S3Path::base_len(&path).is_none() && S3Path::base_len(&format!("{path}/")).is_some() {
             path.push('/');
         }
@@ -318,7 +320,7 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "s3-api")]
+    #[cfg(feature = "r2")]
     #[test]
     fn parse_r2() {
         let path: StoragePath =
@@ -333,7 +335,7 @@ mod tests {
         assert!(path.is_file());
     }
 
-    #[cfg(feature = "s3-api")]
+    #[cfg(feature = "r2")]
     #[test]
     fn parse_r2_jurisdiction() {
         let path: StoragePath =
@@ -346,7 +348,7 @@ mod tests {
         assert_eq!(path.relative_path(), "file.txt");
     }
 
-    #[cfg(feature = "s3-api")]
+    #[cfg(feature = "r2")]
     #[test]
     fn parse_r2_bucket_without_slash() {
         let path: StoragePath =
@@ -362,7 +364,7 @@ mod tests {
         assert_eq!(file.relative_path(), "file.txt");
     }
 
-    #[cfg(feature = "s3-api")]
+    #[cfg(feature = "r2")]
     #[test]
     fn parse_r2_invalid_is_invalid_input() {
         for path in [
@@ -379,10 +381,57 @@ mod tests {
         }
     }
 
-    #[cfg(not(feature = "s3-api"))]
+    #[cfg(not(feature = "r2"))]
     #[test]
     fn parse_r2_without_feature_is_unsupported() {
         let path: &str = "https://account.r2.cloudflarestorage.com/bucket/file.txt";
+        let error: io::Error = StoragePath::parse(path).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::Unsupported);
+    }
+
+    #[cfg(feature = "s3")]
+    #[test]
+    fn parse_aws() {
+        let path: StoragePath =
+            StoragePath::parse("https://bucket.s3.us-east-1.amazonaws.com/folder/file.txt")
+                .unwrap();
+        assert_eq!(
+            path.base_path(),
+            "https://bucket.s3.us-east-1.amazonaws.com/"
+        );
+        assert_eq!(path.relative_path(), "folder/file.txt");
+        assert_eq!(path.file_separator(), '/');
+        assert!(path.is_file());
+    }
+
+    #[cfg(feature = "s3")]
+    #[test]
+    fn parse_aws_bucket_without_slash() {
+        let path: StoragePath =
+            StoragePath::parse("https://bucket.s3.us-east-1.amazonaws.com").unwrap();
+        assert_eq!(path.as_str(), "https://bucket.s3.us-east-1.amazonaws.com/");
+        assert_eq!(path.base_path(), path.as_str());
+        assert!(path.is_folder());
+    }
+
+    #[cfg(feature = "s3")]
+    #[test]
+    fn parse_aws_invalid_is_invalid_input() {
+        for path in [
+            "https://Bucket.s3.us-east-1.amazonaws.com/",
+            "https://bucket.s3.amazonaws.com/",
+            "https://s3.us-east-1.amazonaws.com/bucket/",
+            "http://bucket.s3.us-east-1.amazonaws.com/",
+        ] {
+            let error: io::Error = StoragePath::parse(path).unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::InvalidInput, "{path}");
+        }
+    }
+
+    #[cfg(not(feature = "s3"))]
+    #[test]
+    fn parse_aws_without_feature_is_unsupported() {
+        let path: &str = "https://bucket.s3.us-east-1.amazonaws.com/file.txt";
         let error: io::Error = StoragePath::parse(path).unwrap_err();
         assert_eq!(error.kind(), ErrorKind::Unsupported);
     }

@@ -21,7 +21,7 @@ impl<'a> S3Path<'a> {
         let build_error = |error: BuildError| {
             Error::from_source(self.path.clone(), DeleteFiles, std::io::Error::other(error))
         };
-        let client: Client = Self::get_client(self.endpoint).await;
+        let client: Client = self.client().await;
         let mut pages: Pages = self.list_pages("", false).await;
 
         while let Some(page) = pages

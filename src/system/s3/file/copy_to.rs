@@ -1,20 +1,28 @@
 use crate::system::s3::s3_path::RUNTIME;
-use crate::system::S3Path;
+use crate::system::{S3Path, S3Service};
 use crate::Error;
 use crate::Operation::Copy;
 use crate::Reason::{FileAlreadyExists, FileNotFound};
-use aws_sdk_s3::error::ProvideErrorMetadata;
+use aws_sdk_s3::config::http::HttpResponse;
+use aws_sdk_s3::error::{ProvideErrorMetadata, SdkError};
+use aws_sdk_s3::operation::copy_object::builders::CopyObjectFluentBuilder;
+use aws_sdk_s3::operation::copy_object::{CopyObjectError, CopyObjectOutput};
 use std::fmt::Write;
 
 impl<'a> S3Path<'a> {
     //! Copy Constants
 
-    /// The header that makes a copy fail if its target exists.
+    /// The header that makes a copy fail if its target exists, on Cloudflare R2.
     ///
     /// # Note
     /// - R2 does not document `If-None-Match` for copies. This is its own header for it.
     /// - It is in beta on R2.
-    const COPY_IF_NOT_EXISTS: &'static str = "cf-copy-destination-if-none-match";
+    #[cfg(feature = "r2")]
+    const R2_COPY_IF_NOT_EXISTS: &'static str = "cf-copy-destination-if-none-match";
+
+    /// The start of the message AWS S3 refuses a copy too large for one request with.
+    #[cfg(feature = "s3")]
+    const AWS_COPY_TOO_LARGE: &'static str = "The specified copy source is larger than the maximum";
 }
 
 impl<'a> S3Path<'a> {
@@ -23,10 +31,10 @@ impl<'a> S3Path<'a> {
     /// See `FilePath::copy_to`.
     ///
     /// # Note
-    /// - It is `false` if R2 cannot do the copy, so the data must stream through this process.
-    /// - R2 cannot copy between endpoints, or a file too large for one request.
+    /// - It is `false` if the service cannot do the copy, so the data must stream through here.
+    /// - It cannot copy between R2 accounts or AWS regions, or a file too large for one request.
     pub(crate) fn copy_to(self, target: S3Path) -> Result<bool, Error> {
-        if self.endpoint != target.endpoint {
+        if self.service != target.service {
             return Ok(false);
         }
         RUNTIME.block_on(self.copy_to_async(target))
@@ -37,18 +45,36 @@ impl<'a> S3Path<'a> {
     /// # Note
     /// - The headers are copied, since the copy keeps the metadata by default.
     async fn copy_to_async(self, target: S3Path<'_>) -> Result<bool, Error> {
-        let result = Self::get_client(self.endpoint)
+        let request: CopyObjectFluentBuilder = self
+            .client()
             .await
             .copy_object()
             .copy_source(self.copy_source())
             .bucket(target.bucket)
-            .key(target.key)
-            .customize()
-            .mutate_request(|request| {
-                request.headers_mut().insert(Self::COPY_IF_NOT_EXISTS, "*");
-            })
-            .send()
-            .await;
+            .key(target.key);
+        self.send_copy(target, request).await
+    }
+
+    /// Sends the copy `request` to the `target`, so that it fails if the `target` exists.
+    async fn send_copy(
+        self,
+        target: S3Path<'_>,
+        request: CopyObjectFluentBuilder,
+    ) -> Result<bool, Error> {
+        let result: Result<CopyObjectOutput, SdkError<CopyObjectError, HttpResponse>> =
+            match self.service {
+                #[cfg(feature = "r2")]
+                S3Service::R2 { .. } => {
+                    let request = request.customize().mutate_request(|request| {
+                        request
+                            .headers_mut()
+                            .insert(Self::R2_COPY_IF_NOT_EXISTS, "*");
+                    });
+                    request.send().await
+                }
+                #[cfg(feature = "s3")]
+                S3Service::Aws { .. } => request.if_none_match("*").send().await,
+            };
         result
             .map(|_output| true)
             .or_else(|error| self.copy_error(target, error))
@@ -57,7 +83,8 @@ impl<'a> S3Path<'a> {
     /// Gets the result of a copy to the `target` that failed with the `error`.
     ///
     /// # Note
-    /// - It is `false` if the file is too large for R2 to copy in one request.
+    /// - It is `false` if the file is too large to copy in one request.
+    /// - R2 says so with `EntityTooLarge`. AWS S3 says so in the message of an `InvalidRequest`.
     fn copy_error<E>(self, target: S3Path, error: E) -> Result<bool, Error>
     where
         E: ProvideErrorMetadata + std::error::Error,
@@ -68,6 +95,14 @@ impl<'a> S3Path<'a> {
             }
             Some("NoSuchKey") => Err(Error::new(self.path.clone(), Copy, FileNotFound)),
             Some("EntityTooLarge") => Ok(false),
+            #[cfg(feature = "s3")]
+            Some("InvalidRequest")
+                if error
+                    .message()
+                    .is_some_and(|message| message.starts_with(Self::AWS_COPY_TOO_LARGE)) =>
+            {
+                Ok(false)
+            }
             _ => Err(self.sdk_error(Copy, error)),
         }
     }
@@ -89,7 +124,7 @@ impl<'a> S3Path<'a> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "r2"))]
 mod tests {
     use crate::{S3Path, StoragePath};
 

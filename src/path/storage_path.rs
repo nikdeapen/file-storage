@@ -20,6 +20,11 @@
 /// Path:           https://account.r2.cloudflarestorage.com/bucket/the/path
 /// Base Path:      https://account.r2.cloudflarestorage.com/bucket/
 /// Relative Path:  the/path
+///
+/// AWS S3 Example:
+/// Path:           https://bucket.s3.us-east-1.amazonaws.com/the/path
+/// Base Path:      https://bucket.s3.us-east-1.amazonaws.com/
+/// Relative Path:  the/path
 /// ```
 ///
 /// # Files and Folders
@@ -29,10 +34,10 @@
 /// - This invariant can be broken with `unsafe`.
 ///
 /// # File Separators
-/// - Windows paths use `\`. Unix and R2 paths use `/`.
+/// - Windows paths use `\`. Unix and S3 paths use `/`.
 /// - A Windows path never holds `/`. Parsing and appending turn each `/` into `\`.
 /// - A path built by appending then equals the same path parsed in one piece.
-/// - Unix and R2 paths keep `\` as is. It is a valid character in their names.
+/// - Unix and S3 paths keep `\` as is. It is a valid character in their names.
 /// - Like the file and folder rule, this can be broken with `unsafe`.
 ///
 /// # Comparison

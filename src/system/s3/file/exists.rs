@@ -29,7 +29,8 @@ impl<'a> S3Path<'a> {
         self,
         operation: Operation,
     ) -> Result<Option<HeadObjectOutput>, Error> {
-        let response = Self::get_client(self.endpoint)
+        let response = self
+            .client()
             .await
             .head_object()
             .bucket(self.bucket)

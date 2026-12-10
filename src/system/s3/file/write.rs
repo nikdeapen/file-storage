@@ -6,6 +6,7 @@ use crate::{Error, FileVersion, Headers};
 use aws_sdk_s3::error::{ProvideErrorMetadata, SdkError};
 use aws_sdk_s3::operation::put_object::builders::PutObjectFluentBuilder;
 use aws_sdk_s3::primitives::ByteStream;
+use aws_sdk_s3::Client;
 use bytes::Bytes;
 
 impl<'a> S3Path<'a> {
@@ -33,7 +34,8 @@ impl<'a> S3Path<'a> {
         if self.has_file(Write).await? {
             return Ok(None);
         }
-        Ok(Some(S3WriteOp::new(self.endpoint, self.bucket, self.key)))
+        let client: Client = self.client().await;
+        Ok(Some(S3WriteOp::new(client, self.bucket, self.key)))
     }
 }
 
@@ -137,7 +139,8 @@ impl<'a> S3Path<'a> {
     /// Builds a `put_object` request with the `data` body and the `headers`.
     async fn put_request(self, data: &[u8], headers: &Headers) -> PutObjectFluentBuilder {
         let body: ByteStream = ByteStream::from(Bytes::copy_from_slice(data));
-        let request: PutObjectFluentBuilder = Self::get_client(self.endpoint)
+        let request: PutObjectFluentBuilder = self
+            .client()
             .await
             .put_object()
             .bucket(self.bucket)

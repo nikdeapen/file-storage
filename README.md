@@ -12,6 +12,7 @@ file-storage = "0.11.0"
 
 ```text
 r2          # enables Cloudflare R2 storage via the AWS SDK (uses tokio)
+s3          # enables AWS S3 storage via the AWS SDK (uses tokio)
 ```
 
 ### Dependencies
@@ -30,10 +31,14 @@ Paths are parsed with `StoragePath::parse(path)`. The path format determines the
 - A URL like `https://{account_id}.r2.cloudflarestorage.com/{bucket}/` is a Cloudflare R2 path. It
   needs the `r2` feature. A jurisdiction goes after the account id, like
   `https://{account_id}.eu.r2.cloudflarestorage.com/{bucket}/`.
+- A URL like `https://{bucket}.s3.{region}.amazonaws.com/` is an AWS S3 path. It needs the `s3`
+  feature.
 
-A UNC share or an R2 bucket written without its last separator gets one. `\\server\share` parses
+Cloudflare R2 and AWS S3 paths are both S3 paths. The rest of this page says S3 for both.
+
+A UNC share or an S3 bucket written without its last separator gets one. `\\server\share` parses
 as `\\server\share\`. An incomplete or invalid Windows path fails with `InvalidInput`. So does an
-invalid URL on the R2 host, with the `r2` feature. Any other path fails with `Unsupported`.
+invalid URL on an R2 or AWS S3 host, with its feature. Any other path fails with `Unsupported`.
 
 Local paths only work on a matching host. A Windows path on Unix fails with `UnknownFileSystem`, as
 does a Unix path on Windows.
@@ -44,7 +49,7 @@ file system, such as `/`, `C:\` or `https://account.r2.cloudflarestorage.com/buc
 `FilePath`.
 
 Windows paths always use `\` as the file separator. Parsing and appending turn each `/` into `\`.
-A path built by appending equals the same path parsed in one piece. Unix and R2 paths keep `\` as
+A path built by appending equals the same path parsed in one piece. Unix and S3 paths keep `\` as
 is.
 
 Paths compare by their exact text. Letter case matters on Windows too.
@@ -69,15 +74,15 @@ object or client needs to be created or managed.
 - `delete`
 
 `FolderPath` supports `list`, `list_files` and `delete_files`. `list` lists the files and folders
-directly in the folder. The other two cover every file beneath it. On Cloudflare R2 a folder is only
-the shared start of some keys, so it exists while a key is under it.
+directly in the folder. The other two cover every file beneath it. On S3 a folder is only the shared
+start of some keys, so it exists while a key is under it.
 
 `list_files_with_prefix` lists only the files whose paths after the folder start with a prefix, such
-as `logs/2026-`. Cloudflare R2 filters the keys itself, so only the matching files are sent.
+as `logs/2026-`. S3 filters the keys itself, so only the matching files are sent.
 
 Most file operations also have an `_if_exists` or `_if_not_exists` form. These are atomic. A
-backend that cannot do one atomically returns `UnsupportedOperation`. Cloudflare R2 cannot delete
-atomically. Its `delete_if_exists` is unsupported.
+backend that cannot do one atomically returns `UnsupportedOperation`. S3 cannot delete atomically.
+Its `delete_if_exists` is unsupported.
 
 `read_range` reads the bytes in a range, such as `100..` to resume a download. The range stops at
 the end of the file. Its `ReadOp::version` is the file's version, so each range can be checked.
@@ -86,25 +91,25 @@ the end of the file. Its `ReadOp::version` is the file's version, so each range 
 Dropping the `WriteOp` without calling `close` discards the write. If another writer creates the
 file first, `close` fails with `FileAlreadyExists`.
 
-`write_with_headers` and `overwrite_with_headers` take `Headers`, such as `Content-Type`. Cloudflare
-R2 stores them with the object. The local file system ignores them. A streaming write takes them
+`write_with_headers` and `overwrite_with_headers` take `Headers`, such as `Content-Type`. S3 stores
+them with the object. The local file system ignores them. A streaming write takes them
 with `WriteOp::set_headers`, and `copy_to` copies them.
 
 `metadata` gets a file's size, last-modified time, headers and version. Local files have no headers
 or versions.
 
 `overwrite_with_headers_if_unchanged` overwrites a file only if it is still at a version. The check
-and the write are one atomic step on Cloudflare R2. It returns the new version for the next one. Get
+and the write are one atomic step on S3. It returns the new version for the next one. Get
 the version from `ReadOp::version`, so it is the version of the data that was read. Local files fail
 with `UnsupportedOperation`.
 
 `read_if_changed` reads a file only if it is no longer at a version, so polling it is cheap.
 `read_range_if_unchanged` reads a range only if the file is still at a version, so every range of a
-file can come from one version. Both are one atomic request on Cloudflare R2. Local files fail with
+file can come from one version. Both are one atomic request on S3. Local files fail with
 `UnsupportedOperation`.
 
-`copy_to` creates its target like `write` does. Within one Cloudflare R2 account, R2 copies the data
-itself. Any other copy streams the data through the process.
+`copy_to` creates its target like `write` does. Within one Cloudflare R2 account or one AWS S3
+region, S3 copies the data itself. Any other copy streams the data through the process.
 
 `move_to` is atomic. It only moves a file within one local file system and fails with
 `UnsupportedOperation` anywhere else. `move_to_non_atomic` copies and then deletes where a single
@@ -136,13 +141,9 @@ as FAT, cannot create files.
 An overwrite makes a new file. It has default permissions. Hard links to the old file keep the old
 data.
 
-## Cloudflare R2
+## S3
 
-An account's credentials are set with `r2::set_credentials`. They are the S3 keys of an R2 API
-token. An account without them uses the default AWS credentials, such as `AWS_ACCESS_KEY_ID` and
-`AWS_SECRET_ACCESS_KEY`.
-
-R2 operations block on an internal tokio runtime. Calling one from inside an async runtime panics.
+S3 operations block on an internal tokio runtime. Calling one from inside an async runtime panics.
 
 A missing bucket is an error. `exists` is the exception. A HEAD cannot tell a missing bucket from a
 missing file. It returns false.
@@ -152,3 +153,14 @@ Keys that end with `/` are folder markers. Listing skips them and `delete_files`
 
 A streaming write sends parts of 5 MiB. An object can hold at most 10,000 parts. That is about
 48.8 GiB. `WriteOp::set_size_hint` makes the parts big enough for the expected size.
+
+### Cloudflare R2
+
+An account's credentials are set with `r2::set_credentials`. They are the S3 keys of an R2 API
+token. An account without them uses the default AWS credentials, such as `AWS_ACCESS_KEY_ID` and
+`AWS_SECRET_ACCESS_KEY`.
+
+### AWS S3
+
+AWS S3 uses the default AWS credentials. The region comes from the path. A bucket name with a `.`
+is not supported, since it breaks the bucket's TLS certificate.

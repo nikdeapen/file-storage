@@ -3,8 +3,8 @@
 ## Backends
 
 - Add async versions of all the operations.
-- Add native AWS S3 support.
 - Add Google Cloud Storage support.
+- Add Oracle Cloud Object Storage support.
 - Add Azure Blob Storage support.
 - Add an in-memory file system for testing.
 - Add SFTP support.
@@ -34,6 +34,7 @@
 - Add `no_std` support for the path module.
 - Add fuzz tests for path parsing.
 - Add read and write throughput benchmarks for each backend.
+- Add the AWS S3 tests to CI with a test bucket.
 - Implement `Debug` as `Display` for the path types.
 
 ## Ecosystem

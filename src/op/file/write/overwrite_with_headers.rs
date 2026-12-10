@@ -7,7 +7,7 @@ impl FilePath {
     /// Writes the `data` to the file with the `headers`, replacing the file if it exists.
     ///
     /// # Note
-    /// - Backends with object metadata, such as Cloudflare R2, apply the headers. See `Headers`.
+    /// - Backends with object metadata, such as S3, apply the headers. See `Headers`.
     /// - The local file system ignores the headers.
     /// - Readers see the old file or the new one, never part of one.
     /// - A local symlink at the path is followed. Its target is replaced.

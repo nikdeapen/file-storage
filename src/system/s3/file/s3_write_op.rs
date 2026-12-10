@@ -1,11 +1,11 @@
 use crate::system::s3::s3_path::RUNTIME;
 use crate::system::s3::{sdk_message, with_s3_headers, S3Headers};
-use crate::system::S3Path;
 use crate::Headers;
 use aws_sdk_s3::error::ProvideErrorMetadata;
 use aws_sdk_s3::operation::upload_part::UploadPartOutput;
 use aws_sdk_s3::primitives::ByteStream;
 use aws_sdk_s3::types::{CompletedMultipartUpload, CompletedPart};
+use aws_sdk_s3::Client;
 use bytes::Bytes;
 use std::io;
 
@@ -30,7 +30,7 @@ use std::io;
 /// - Once a part fails to upload, every later call returns an error.
 /// - The object is never created with a part missing. Dropping the operation aborts the upload.
 pub(crate) struct S3WriteOp {
-    endpoint: String,
+    client: Client,
     bucket: String,
     key: String,
     upload_id: Option<String>,
@@ -100,8 +100,8 @@ impl S3WriteOp {
         }
         let upload_id: String = self.start_upload().await?;
         let body: ByteStream = ByteStream::from(Bytes::from(data));
-        let output: UploadPartOutput = S3Path::get_client(&self.endpoint)
-            .await
+        let output: UploadPartOutput = self
+            .client
             .upload_part()
             .bucket(&self.bucket)
             .key(&self.key)
@@ -132,8 +132,8 @@ impl S3WriteOp {
             return Ok(upload_id.clone());
         }
         let headers: S3Headers = S3Headers::from(&std::mem::take(&mut self.headers));
-        let request = S3Path::get_client(&self.endpoint)
-            .await
+        let request = self
+            .client
             .create_multipart_upload()
             .bucket(&self.bucket)
             .key(&self.key);
@@ -155,9 +155,9 @@ impl S3WriteOp {
     //! Construction
 
     /// Creates the [S3WriteOp]. The upload starts with the first part.
-    pub(in crate::system::s3) fn new(endpoint: &str, bucket: &str, key: &str) -> Self {
+    pub(in crate::system::s3) fn new(client: Client, bucket: &str, key: &str) -> Self {
         Self {
-            endpoint: endpoint.to_string(),
+            client,
             bucket: bucket.to_string(),
             key: key.to_string(),
             upload_id: None,
@@ -235,8 +235,8 @@ impl S3WriteOp {
         let upload: CompletedMultipartUpload = CompletedMultipartUpload::builder()
             .set_parts(Some(parts))
             .build();
-        let result = S3Path::get_client(&self.endpoint)
-            .await
+        let result = self
+            .client
             .complete_multipart_upload()
             .bucket(&self.bucket)
             .key(&self.key)
@@ -297,12 +297,11 @@ impl Drop for S3WriteOp {
         let Some(upload_id) = self.upload_id.take() else {
             return;
         };
-        let endpoint: String = std::mem::take(&mut self.endpoint);
+        let client: Client = self.client.clone();
         let bucket: String = std::mem::take(&mut self.bucket);
         let key: String = std::mem::take(&mut self.key);
         let abort = async move {
-            let _result = S3Path::get_client(&endpoint)
-                .await
+            let _result = client
                 .abort_multipart_upload()
                 .bucket(&bucket)
                 .key(&key)
@@ -323,15 +322,21 @@ impl Drop for S3WriteOp {
 mod tests {
     use super::S3WriteOp;
     use crate::Headers;
+    use aws_config::BehaviorVersion;
+    use aws_sdk_s3::{Client, Config};
     use std::io::Write;
 
-    /// Creates an operation that never reaches R2.
+    /// Creates an operation that never sends a request.
     ///
     /// # Note
     /// - It is marked completed so dropping it does not abort an upload.
     fn offline_op() -> S3WriteOp {
         S3WriteOp {
-            endpoint: String::default(),
+            client: Client::from_conf(
+                Config::builder()
+                    .behavior_version(BehaviorVersion::latest())
+                    .build(),
+            ),
             bucket: String::default(),
             key: String::default(),
             upload_id: None,

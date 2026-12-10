@@ -14,7 +14,7 @@ pub(in crate::op) enum ListOpInner {
     /// A local list operation.
     Local(LocalListOp),
 
-    /// An S3 API list operation, such as on Cloudflare R2.
+    /// An S3 API list operation, such as on Cloudflare R2 or AWS S3.
     #[cfg(feature = "s3-api")]
     S3(S3ListOp),
 }
