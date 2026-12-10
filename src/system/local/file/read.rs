@@ -1,15 +1,28 @@
 use crate::system::local::is_not_found;
 use crate::system::{LocalPath, LocalReadOp};
-use crate::{Error, Operation};
+use crate::{ByteRange, Error, Operation};
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom};
 
 impl<'a> LocalPath<'a> {
     //! Read
 
-    /// See `FilePath::read_if_exists`.
-    pub(crate) fn read_if_exists(self) -> Result<Option<LocalReadOp>, Error> {
-        Ok(self.open()?.map(|file| LocalReadOp { file }))
+    /// See `FilePath::read_range_if_exists`.
+    ///
+    /// # Note
+    /// - A seek past the end of the file is allowed. The read then finds nothing.
+    pub(crate) fn read_range_if_exists(
+        self,
+        range: ByteRange,
+    ) -> Result<Option<LocalReadOp>, Error> {
+        let Some(mut file) = self.open()? else {
+            return Ok(None);
+        };
+        if range.start() > 0 {
+            file.seek(SeekFrom::Start(range.start()))
+                .map_err(|e| Error::from_source(self.path.clone(), Operation::Read, e))?;
+        }
+        Ok(Some(LocalReadOp::new(file, range)))
     }
 
     /// See `FilePath::read_to_vec_if_exists`.

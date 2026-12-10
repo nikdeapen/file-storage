@@ -17,7 +17,6 @@
 - Add `exists` for folders.
 - Add filtered listing by prefix or glob pattern.
 - Add appending to a file.
-- Add reading a byte range.
 
 ## Path
 

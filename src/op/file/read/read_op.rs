@@ -34,6 +34,7 @@ impl ReadOp {
     /// - It is the version of the data this operation reads.
     /// - See `FilePath::overwrite_with_headers_if_unchanged`.
     /// - It is `None` if the file system has no versions, like the local one.
+    /// - It is `None` for a Cloudflare R2 range that starts past the end of the file.
     #[must_use]
     pub fn version(&self) -> Option<&FileVersion> {
         match &self.inner {
@@ -60,7 +61,7 @@ impl ReadOp {
 impl ReadOp {
     //! Size
 
-    /// Gets the size of the file, if the backend knows it.
+    /// Gets the size of the data this operation reads, if the backend knows it.
     pub(crate) fn size(&self) -> Option<u64> {
         match &self.inner {
             ReadOpInner::Local(op) => op.size(),

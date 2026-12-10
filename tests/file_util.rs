@@ -3,6 +3,10 @@
 use file_storage::{FileMetadata, FilePath, FileVersion, Headers, ReadOp, Reason, WriteOp};
 use std::error::Error;
 use std::io::{Read, Write};
+use std::ops::Bound;
+
+/// A range as its start and end bounds.
+type Bounds = (Bound<u64>, Bound<u64>);
 
 /// Tests the operations on the `file`.
 pub fn test_file(file: &FilePath, test_delete_if_exists: bool) -> Result<(), Box<dyn Error>> {
@@ -12,6 +16,7 @@ pub fn test_file(file: &FilePath, test_delete_if_exists: bool) -> Result<(), Box
     read(file)?;
     read_string(file)?;
     read_vec(file)?;
+    read_range(file)?;
     read_errors(file)?;
     write(file)?;
     write_nothing(file)?;
@@ -156,6 +161,39 @@ fn read_vec(file: &FilePath) -> Result<(), Box<dyn Error>> {
     let mut result: Vec<u8> = b"> ".to_vec();
     assert_eq!(file.read_to_vec(&mut result)?, s.len());
     assert_eq!(result, format!("> {s}").into_bytes());
+
+    Ok(())
+}
+
+/// Tests the `read_range` functions on the `file`.
+fn read_range(file: &FilePath) -> Result<(), Box<dyn Error>> {
+    file.delete()?;
+
+    assert!(file.read_range_if_exists(0..5)?.is_none());
+    let reason: Reason = file.read_range(0..5).unwrap_err().reason();
+    assert_eq!(reason, Reason::FileNotFound);
+
+    // A range stops at the end of the file. HTTP has no empty range, so that is tested too.
+    file.write_data("Hello, World!")?;
+    let test_cases: [(Bounds, &str); 8] = [
+        ((Bound::Unbounded, Bound::Unbounded), "Hello, World!"),
+        ((Bound::Included(0), Bound::Excluded(5)), "Hello"),
+        ((Bound::Included(7), Bound::Unbounded), "World!"),
+        ((Bound::Unbounded, Bound::Included(4)), "Hello"),
+        ((Bound::Included(7), Bound::Excluded(100)), "World!"),
+        ((Bound::Included(13), Bound::Unbounded), ""),
+        ((Bound::Included(20), Bound::Excluded(30)), ""),
+        ((Bound::Included(3), Bound::Excluded(3)), ""),
+    ];
+    for (range, expected) in test_cases {
+        let mut result: String = String::default();
+        file.read_range(range)?.read_to_string(&mut result)?;
+        assert_eq!(result, expected, "{range:?}");
+    }
+
+    // A range has the version of the file, so the ranges of one version can be read.
+    let version: Option<FileVersion> = file.metadata()?.version().cloned();
+    assert_eq!(file.read_range(7..)?.version(), version.as_ref());
 
     Ok(())
 }

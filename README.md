@@ -61,7 +61,7 @@ object or client needs to be created or managed.
 
 - `exists`
 - `metadata`
-- `read`, `read_as_string`, `read_to_string`, `read_as_vec` and `read_to_vec`
+- `read`, `read_range`, `read_as_string`, `read_to_string`, `read_as_vec` and `read_to_vec`
 - `write`, `write_data`, `write_empty` and `write_with_headers`
 - `overwrite_with_headers` and `overwrite_with_headers_if_unchanged`
 - `copy_to`, `move_to` and `move_to_non_atomic`
@@ -72,6 +72,9 @@ object or client needs to be created or managed.
 Most file operations also have an `_if_exists` or `_if_not_exists` form. These are atomic. A
 backend that cannot do one atomically returns `UnsupportedOperation`. Cloudflare R2 cannot delete
 atomically. Its `delete_if_exists` is unsupported.
+
+`read_range` reads the bytes in a range, such as `100..` to resume a download. The range stops at
+the end of the file. Its `ReadOp::version` is the file's version, so each range can be checked.
 
 `write` opens a `WriteOp` to stream a new file. The file only appears when `close` succeeds.
 Dropping the `WriteOp` without calling `close` discards the write. If another writer creates the

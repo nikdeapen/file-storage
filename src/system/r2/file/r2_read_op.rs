@@ -43,7 +43,7 @@ impl From<GetObjectOutput> for R2ReadOp {
 impl R2ReadOp {
     //! Size
 
-    /// Gets the size of the object.
+    /// Gets the size of the data this operation reads.
     pub(crate) fn size(&self) -> Option<u64> {
         self.size
     }
