@@ -13,7 +13,6 @@
 ## Operations
 
 - Add folder creation.
-- Add folder listing.
 - Add `exists` for folders.
 - Add filtered listing by a glob pattern.
 - Add appending to a file.
