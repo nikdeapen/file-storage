@@ -1,19 +1,19 @@
-use crate::system::r2::file::get_object::{Condition, Got};
-use crate::system::r2::r2_path::RUNTIME;
-use crate::system::{R2Path, R2ReadOp};
+use crate::system::s3::file::get_object::{Condition, Got};
+use crate::system::s3::s3_path::RUNTIME;
+use crate::system::{S3Path, S3ReadOp};
 use crate::Operation::Read;
 use crate::Reason::FileNotFound;
 use crate::{ByteRange, Error, FileVersion};
 use aws_sdk_s3::operation::get_object::GetObjectOutput;
 use aws_sdk_s3::primitives::ByteStream;
 
-impl<'a> R2Path<'a> {
+impl<'a> S3Path<'a> {
     //! Read
 
     /// See `FilePath::read_range_if_exists`.
-    pub(crate) fn read_range_if_exists(self, range: ByteRange) -> Result<Option<R2ReadOp>, Error> {
+    pub(crate) fn read_range_if_exists(self, range: ByteRange) -> Result<Option<S3ReadOp>, Error> {
         let got: Got = RUNTIME.block_on(self.read_range_async(range, Condition::None))?;
-        Ok(got.object().map(R2ReadOp::from))
+        Ok(got.object().map(S3ReadOp::from))
     }
 
     /// See `FilePath::read_to_vec_if_exists`.
@@ -74,14 +74,14 @@ impl<'a> R2Path<'a> {
     }
 }
 
-impl<'a> R2Path<'a> {
+impl<'a> S3Path<'a> {
     //! Read By Version
 
     /// See `FilePath::read_if_changed`.
-    pub(crate) fn read_if_changed(self, version: &FileVersion) -> Result<Option<R2ReadOp>, Error> {
+    pub(crate) fn read_if_changed(self, version: &FileVersion) -> Result<Option<S3ReadOp>, Error> {
         let got: Got = RUNTIME.block_on(self.get_object(None, Condition::Changed(version)))?;
         match got {
-            Got::Object(object) => Ok(Some(R2ReadOp::from(*object))),
+            Got::Object(object) => Ok(Some(S3ReadOp::from(*object))),
             Got::NotMet => Ok(None),
             Got::Missing => Err(Error::new(self.path.clone(), Read, FileNotFound)),
         }
@@ -92,14 +92,14 @@ impl<'a> R2Path<'a> {
         self,
         range: ByteRange,
         version: &FileVersion,
-    ) -> Result<Option<R2ReadOp>, Error> {
+    ) -> Result<Option<S3ReadOp>, Error> {
         let condition: Condition = Condition::Unchanged(version);
         let got: Got = RUNTIME.block_on(self.read_range_async(range, condition))?;
-        Ok(got.object().map(R2ReadOp::from))
+        Ok(got.object().map(S3ReadOp::from))
     }
 }
 
-impl<'a> R2Path<'a> {
+impl<'a> S3Path<'a> {
     //! Range
 
     /// Gets the `Range` header for the `range`.
@@ -119,7 +119,7 @@ impl<'a> R2Path<'a> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{ByteRange, R2Path};
+    use crate::{ByteRange, S3Path};
     use std::ops::Bound;
 
     /// A range as its start and end bounds.
@@ -135,7 +135,7 @@ mod tests {
             ((Bound::Included(3), Bound::Excluded(3)), Some("bytes=3-3")),
         ];
         for (range, expected) in test_cases {
-            let header: Option<String> = R2Path::range_header(ByteRange::from_bounds(&range));
+            let header: Option<String> = S3Path::range_header(ByteRange::from_bounds(&range));
             assert_eq!(header.as_deref(), expected, "{range:?}");
         }
     }

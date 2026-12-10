@@ -1,9 +1,5 @@
-use crate::op::ListOpInner;
 use crate::Operation::List;
-#[cfg(feature = "r2")]
-use crate::R2Path;
-use crate::Reason::UnknownFileSystem;
-use crate::{Error, FolderPath, ListOp, LocalPath};
+use crate::{Backend, Error, FolderPath, ListOp};
 
 impl FolderPath {
     //! List
@@ -20,19 +16,10 @@ impl FolderPath {
     /// - Local entries that are neither files nor folders, such as sockets, are skipped.
     /// - A local name that is not UTF-8 is an error.
     pub fn list(&self) -> Result<ListOp, Error> {
-        if let Some(path) = LocalPath::new(self.path()) {
-            return path.list().map(|op| ListOp {
-                inner: ListOpInner::Local(op),
-            });
+        match Backend::of(self.path(), List)? {
+            Backend::Local(path) => path.list().map(ListOp::new),
+            #[cfg(feature = "s3-api")]
+            Backend::S3(path) => path.list().map(ListOp::new),
         }
-
-        #[cfg(feature = "r2")]
-        if let Some(path) = R2Path::new(self.path()) {
-            return path.list().map(|op| ListOp {
-                inner: ListOpInner::R2(op),
-            });
-        }
-
-        Err(Error::new(self.clone(), List, UnknownFileSystem))
     }
 }

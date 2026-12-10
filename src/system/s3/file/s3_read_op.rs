@@ -1,5 +1,5 @@
-use crate::system::r2::r2_path::RUNTIME;
-use crate::system::r2::R2Headers;
+use crate::system::s3::s3_path::RUNTIME;
+use crate::system::s3::{s3_headers_of, S3Headers};
 use crate::{FileVersion, Headers};
 use aws_sdk_s3::operation::get_object::GetObjectOutput;
 use aws_sdk_s3::primitives::ByteStream;
@@ -7,8 +7,8 @@ use bytes::{Buf, Bytes};
 use std::io;
 use std::io::Read;
 
-/// An R2 read operation.
-pub(crate) struct R2ReadOp {
+/// An S3 read operation.
+pub(crate) struct S3ReadOp {
     content: ByteStream,
     current: Bytes,
     size: Option<u64>,
@@ -16,19 +16,12 @@ pub(crate) struct R2ReadOp {
     version: Option<FileVersion>,
 }
 
-impl From<GetObjectOutput> for R2ReadOp {
+impl From<GetObjectOutput> for S3ReadOp {
     fn from(object: GetObjectOutput) -> Self {
         let size: Option<u64> = object
             .content_length()
             .and_then(|len| u64::try_from(len).ok());
-        let headers: R2Headers = R2Headers {
-            content_type: object.content_type().map(String::from),
-            cache_control: object.cache_control().map(String::from),
-            content_encoding: object.content_encoding().map(String::from),
-            content_disposition: object.content_disposition().map(String::from),
-            content_language: object.content_language().map(String::from),
-            metadata: object.metadata().cloned(),
-        };
+        let headers: S3Headers = s3_headers_of!(object);
         let version: Option<FileVersion> = object.e_tag().map(FileVersion::new);
         Self {
             content: object.body,
@@ -40,7 +33,7 @@ impl From<GetObjectOutput> for R2ReadOp {
     }
 }
 
-impl R2ReadOp {
+impl S3ReadOp {
     //! Size
 
     /// Gets the size of the data this operation reads.
@@ -59,7 +52,7 @@ impl R2ReadOp {
     }
 }
 
-impl R2ReadOp {
+impl S3ReadOp {
     //! Read
 
     /// Reads from the object into the `target`.
@@ -86,7 +79,7 @@ impl R2ReadOp {
     }
 }
 
-impl Read for R2ReadOp {
+impl Read for S3ReadOp {
     fn read(&mut self, target: &mut [u8]) -> io::Result<usize> {
         if target.is_empty() {
             Ok(0)

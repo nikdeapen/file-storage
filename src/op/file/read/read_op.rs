@@ -1,12 +1,12 @@
-#[cfg(feature = "r2")]
-use crate::R2ReadOp;
+#[cfg(feature = "s3-api")]
+use crate::S3ReadOp;
 use crate::{FileVersion, Headers, LocalReadOp};
 use std::fmt::{Debug, Formatter};
 use std::io::Read;
 
 /// A read operation.
 pub struct ReadOp {
-    pub(in crate::op) inner: ReadOpInner,
+    inner: ReadOpInner,
 }
 
 /// A file-system-specific read operation.
@@ -14,9 +14,34 @@ pub(in crate::op) enum ReadOpInner {
     /// A local read operation.
     Local(LocalReadOp),
 
-    /// A Cloudflare R2 read operation.
-    #[cfg(feature = "r2")]
-    R2(Box<R2ReadOp>),
+    /// An S3 API read operation, such as on Cloudflare R2.
+    #[cfg(feature = "s3-api")]
+    S3(Box<S3ReadOp>),
+}
+
+impl ReadOp {
+    //! Construction
+
+    /// Creates the [ReadOp] from a file-system-specific `read` operation.
+    pub(in crate::op) fn new<I>(op: I) -> Self
+    where
+        I: Into<ReadOpInner>,
+    {
+        Self { inner: op.into() }
+    }
+}
+
+impl From<LocalReadOp> for ReadOpInner {
+    fn from(op: LocalReadOp) -> Self {
+        Self::Local(op)
+    }
+}
+
+#[cfg(feature = "s3-api")]
+impl From<S3ReadOp> for ReadOpInner {
+    fn from(op: S3ReadOp) -> Self {
+        Self::S3(Box::new(op))
+    }
 }
 
 impl Debug for ReadOp {
@@ -39,8 +64,8 @@ impl ReadOp {
     pub fn version(&self) -> Option<&FileVersion> {
         match &self.inner {
             ReadOpInner::Local(_) => None,
-            #[cfg(feature = "r2")]
-            ReadOpInner::R2(op) => op.version(),
+            #[cfg(feature = "s3-api")]
+            ReadOpInner::S3(op) => op.version(),
         }
     }
 }
@@ -52,8 +77,8 @@ impl ReadOp {
     pub(crate) fn headers(&self) -> Option<&Headers> {
         match &self.inner {
             ReadOpInner::Local(_) => None,
-            #[cfg(feature = "r2")]
-            ReadOpInner::R2(op) => Some(op.headers()),
+            #[cfg(feature = "s3-api")]
+            ReadOpInner::S3(op) => Some(op.headers()),
         }
     }
 }
@@ -65,8 +90,8 @@ impl ReadOp {
     pub(crate) fn size(&self) -> Option<u64> {
         match &self.inner {
             ReadOpInner::Local(op) => op.size(),
-            #[cfg(feature = "r2")]
-            ReadOpInner::R2(op) => op.size(),
+            #[cfg(feature = "s3-api")]
+            ReadOpInner::S3(op) => op.size(),
         }
     }
 }
@@ -75,8 +100,8 @@ impl Read for ReadOp {
     fn read(&mut self, target: &mut [u8]) -> std::io::Result<usize> {
         match &mut self.inner {
             ReadOpInner::Local(op) => op.read(target),
-            #[cfg(feature = "r2")]
-            ReadOpInner::R2(op) => op.read(target),
+            #[cfg(feature = "s3-api")]
+            ReadOpInner::S3(op) => op.read(target),
         }
     }
 }

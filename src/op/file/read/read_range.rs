@@ -1,7 +1,4 @@
-use crate::op::file::read::read_op::{ReadOp, ReadOpInner};
-#[cfg(feature = "r2")]
-use crate::R2Path;
-use crate::{ByteRange, Error, FilePath, LocalPath, Operation, Reason};
+use crate::{Backend, ByteRange, Error, FilePath, Operation, ReadOp};
 use std::ops::RangeBounds;
 
 impl FilePath {
@@ -16,15 +13,7 @@ impl FilePath {
     where
         R: RangeBounds<u64>,
     {
-        if let Some(read) = self.read_range_if_exists(range)? {
-            Ok(read)
-        } else {
-            Err(Error::new(
-                self.clone(),
-                Operation::Read,
-                Reason::FileNotFound,
-            ))
-        }
+        self.expect_found(Operation::Read, self.read_range_if_exists(range)?)
     }
 
     /// Opens a read operation to the bytes of the file in the `range` if it exists.
@@ -37,27 +26,14 @@ impl FilePath {
         R: RangeBounds<u64>,
     {
         let range: ByteRange = ByteRange::from_bounds(&range);
-        if let Some(path) = LocalPath::new(self.path()) {
-            return path.read_range_if_exists(range).map(|op| {
-                op.map(|op| ReadOp {
-                    inner: ReadOpInner::Local(op),
-                })
-            });
+        match Backend::of(self.path(), Operation::Read)? {
+            Backend::Local(path) => path
+                .read_range_if_exists(range)
+                .map(|op| op.map(ReadOp::new)),
+            #[cfg(feature = "s3-api")]
+            Backend::S3(path) => path
+                .read_range_if_exists(range)
+                .map(|op| op.map(ReadOp::new)),
         }
-
-        #[cfg(feature = "r2")]
-        if let Some(path) = R2Path::new(self.path()) {
-            return path.read_range_if_exists(range).map(|op| {
-                op.map(|op| ReadOp {
-                    inner: ReadOpInner::R2(Box::new(op)),
-                })
-            });
-        }
-
-        Err(Error::new(
-            self.clone(),
-            Operation::Read,
-            Reason::UnknownFileSystem,
-        ))
     }
 }

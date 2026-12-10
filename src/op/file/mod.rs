@@ -9,4 +9,5 @@ mod write;
 mod copy_to;
 mod delete;
 mod exists;
+mod expect;
 mod move_to;

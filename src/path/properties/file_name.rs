@@ -58,7 +58,7 @@ mod tests {
         assert_eq!(file.file_name(), "a\\b");
     }
 
-    #[cfg(feature = "r2")]
+    #[cfg(feature = "s3-api")]
     #[test]
     fn file_name_r2() {
         for path in [

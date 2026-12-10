@@ -1,9 +1,9 @@
-use crate::system::r2::r2_path::RUNTIME;
-use crate::system::R2Path;
+use crate::system::s3::s3_path::RUNTIME;
+use crate::system::S3Path;
 use crate::Error;
 use crate::Operation::Delete;
 
-impl<'a> R2Path<'a> {
+impl<'a> S3Path<'a> {
     //! Delete
 
     /// See `FilePath::delete`.

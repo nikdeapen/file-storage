@@ -1,9 +1,5 @@
-use crate::op::WriteOpInner;
 use crate::Operation::Write;
-#[cfg(feature = "r2")]
-use crate::R2Path;
-use crate::Reason::{FileAlreadyExists, UnknownFileSystem};
-use crate::{Error, FilePath, LocalPath, WriteOp};
+use crate::{Backend, Error, FilePath, WriteOp};
 
 impl FilePath {
     //! Write
@@ -15,11 +11,7 @@ impl FilePath {
     /// - The file is created atomically. See `write_if_not_exists`.
     /// - The operation must be closed with `WriteOp::close` to commit the write.
     pub fn write(&self) -> Result<WriteOp, Error> {
-        if let Some(write) = self.write_if_not_exists()? {
-            Ok(write)
-        } else {
-            Err(Error::new(self.clone(), Write, FileAlreadyExists))
-        }
+        self.expect_created(Write, self.write_if_not_exists()?)
     }
 
     /// Opens a write operation to create the file if it does not exist.
@@ -36,26 +28,15 @@ impl FilePath {
     /// - A local symlink at the path is followed. Writing through a broken link creates its target.
     /// - A local folder at the path is an error.
     pub fn write_if_not_exists(&self) -> Result<Option<WriteOp>, Error> {
-        if let Some(path) = LocalPath::new(self.path()) {
-            return path.write_if_not_exists().map(|op| {
-                op.map(|op| WriteOp {
-                    file: self.clone(),
-                    inner: WriteOpInner::Local(op),
-                })
-            });
+        match Backend::of(self.path(), Write)? {
+            Backend::Local(path) => path
+                .write_if_not_exists()
+                .map(|op| op.map(|op| WriteOp::new(self.clone(), op))),
+            #[cfg(feature = "s3-api")]
+            Backend::S3(path) => path
+                .write_if_not_exists()
+                .map(|op| op.map(|op| WriteOp::new(self.clone(), op))),
         }
-
-        #[cfg(feature = "r2")]
-        if let Some(path) = R2Path::new(self.path()) {
-            return path.write_if_not_exists().map(|op| {
-                op.map(|op| WriteOp {
-                    file: self.clone(),
-                    inner: WriteOpInner::R2(op),
-                })
-            });
-        }
-
-        Err(Error::new(self.clone(), Write, UnknownFileSystem))
     }
 }
 

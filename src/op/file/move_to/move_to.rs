@@ -1,6 +1,7 @@
-#[cfg(feature = "r2")]
-use crate::R2Path;
-use crate::{Error, FilePath, LocalPath, Operation, Reason};
+use crate::Operation::Move;
+#[cfg(feature = "s3-api")]
+use crate::Reason::UnsupportedOperation;
+use crate::{Backend, Error, FilePath};
 
 impl FilePath {
     //! Move To
@@ -18,28 +19,11 @@ impl FilePath {
     /// - The target's missing folders are created.
     /// - A local symlink at the path is moved itself, not its target.
     pub fn move_to(&self, target: &FilePath) -> Result<(), Error> {
-        for path in [self, target] {
-            if !path.is_known_file_system() {
-                let reason: Reason = Reason::UnknownFileSystem;
-                return Err(Error::new(path.clone(), Operation::Move, reason));
-            }
+        let source: Backend = Backend::of(self.path(), Move)?;
+        match (source, Backend::of(target.path(), Move)?) {
+            (Backend::Local(source), Backend::Local(target)) => source.move_to(target),
+            #[cfg(feature = "s3-api")]
+            _ => Err(Error::new(self.clone(), Move, UnsupportedOperation)),
         }
-        match (LocalPath::new(self.path()), LocalPath::new(target.path())) {
-            (Some(source), Some(target)) => source.move_to(target),
-            _ => Err(Error::new(
-                self.clone(),
-                Operation::Move,
-                Reason::UnsupportedOperation,
-            )),
-        }
-    }
-
-    /// Checks if a backend on this host handles the path.
-    fn is_known_file_system(&self) -> bool {
-        #[cfg(feature = "r2")]
-        if R2Path::new(self.path()).is_some() {
-            return true;
-        }
-        LocalPath::new(self.path()).is_some()
     }
 }

@@ -1,4 +1,4 @@
-use crate::system::R2Path;
+use crate::system::S3Path;
 use crate::Operation::Read;
 use crate::{Error, FileVersion};
 use aws_sdk_s3::error::{ProvideErrorMetadata, SdkError};
@@ -6,7 +6,7 @@ use aws_sdk_s3::operation::get_object::{GetObjectError, GetObjectOutput};
 
 /// A condition on the version of an object.
 #[derive(Copy, Clone, Debug)]
-pub(in crate::system::r2) enum Condition<'v> {
+pub(in crate::system::s3) enum Condition<'v> {
     /// There is no condition.
     None,
 
@@ -17,8 +17,8 @@ pub(in crate::system::r2) enum Condition<'v> {
     Changed(&'v FileVersion),
 }
 
-/// What R2 answered a GET with.
-pub(in crate::system::r2) enum Got {
+/// The answer to a GET.
+pub(in crate::system::s3) enum Got {
     /// The object, or the part of it in the range.
     Object(Box<GetObjectOutput>),
 
@@ -36,7 +36,7 @@ impl Got {
     ///
     /// # Note
     /// - It is `None` if the object is missing or its version does not meet the condition.
-    pub(in crate::system::r2) fn object(self) -> Option<GetObjectOutput> {
+    pub(in crate::system::s3) fn object(self) -> Option<GetObjectOutput> {
         match self {
             Self::Object(object) => Some(*object),
             Self::Missing | Self::NotMet => None,
@@ -44,11 +44,11 @@ impl Got {
     }
 }
 
-impl<'a> R2Path<'a> {
+impl<'a> S3Path<'a> {
     //! Get Object
 
     /// Gets the object, or the `range` of it given as a `Range` header, if the `condition` is met.
-    pub(in crate::system::r2) async fn get_object(
+    pub(in crate::system::s3) async fn get_object(
         self,
         range: Option<String>,
         condition: Condition<'_>,

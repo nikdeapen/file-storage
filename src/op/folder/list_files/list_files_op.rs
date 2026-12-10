@@ -1,12 +1,12 @@
 use crate::LocalListFilesOp;
-#[cfg(feature = "r2")]
-use crate::R2ListFilesOp;
+#[cfg(feature = "s3-api")]
+use crate::S3ListFilesOp;
 use crate::{Error, FilePath};
 use std::fmt::{Debug, Formatter};
 
 /// A list-files operation.
 pub struct ListFilesOp {
-    pub(in crate::op) inner: ListFilesOpInner,
+    inner: ListFilesOpInner,
 }
 
 /// A file-system-specific list-files operation.
@@ -14,9 +14,34 @@ pub(in crate::op) enum ListFilesOpInner {
     /// A local list-files operation.
     Local(LocalListFilesOp),
 
-    /// A Cloudflare R2 list-files operation.
-    #[cfg(feature = "r2")]
-    R2(R2ListFilesOp),
+    /// An S3 API list-files operation, such as on Cloudflare R2.
+    #[cfg(feature = "s3-api")]
+    S3(S3ListFilesOp),
+}
+
+impl ListFilesOp {
+    //! Construction
+
+    /// Creates the [ListFilesOp] from a file-system-specific `list_files` operation.
+    pub(in crate::op) fn new<I>(op: I) -> Self
+    where
+        I: Into<ListFilesOpInner>,
+    {
+        Self { inner: op.into() }
+    }
+}
+
+impl From<LocalListFilesOp> for ListFilesOpInner {
+    fn from(op: LocalListFilesOp) -> Self {
+        Self::Local(op)
+    }
+}
+
+#[cfg(feature = "s3-api")]
+impl From<S3ListFilesOp> for ListFilesOpInner {
+    fn from(op: S3ListFilesOp) -> Self {
+        Self::S3(op)
+    }
 }
 
 impl Debug for ListFilesOp {
@@ -31,8 +56,8 @@ impl Iterator for ListFilesOp {
     fn next(&mut self) -> Option<Self::Item> {
         match &mut self.inner {
             ListFilesOpInner::Local(op) => op.next(),
-            #[cfg(feature = "r2")]
-            ListFilesOpInner::R2(op) => op.next(),
+            #[cfg(feature = "s3-api")]
+            ListFilesOpInner::S3(op) => op.next(),
         }
     }
 }

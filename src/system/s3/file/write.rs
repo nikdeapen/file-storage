@@ -1,6 +1,6 @@
-use crate::system::r2::r2_path::RUNTIME;
-use crate::system::r2::R2Headers;
-use crate::system::{R2Path, R2WriteOp};
+use crate::system::s3::s3_path::RUNTIME;
+use crate::system::s3::{with_s3_headers, S3Headers};
+use crate::system::{S3Path, S3WriteOp};
 use crate::Operation::Write;
 use crate::{Error, FileVersion, Headers};
 use aws_sdk_s3::error::{ProvideErrorMetadata, SdkError};
@@ -8,11 +8,11 @@ use aws_sdk_s3::operation::put_object::builders::PutObjectFluentBuilder;
 use aws_sdk_s3::primitives::ByteStream;
 use bytes::Bytes;
 
-impl<'a> R2Path<'a> {
+impl<'a> S3Path<'a> {
     //! Write
 
     /// See `FilePath::write_if_not_exists`.
-    pub(crate) fn write_if_not_exists(self) -> Result<Option<R2WriteOp>, Error> {
+    pub(crate) fn write_if_not_exists(self) -> Result<Option<S3WriteOp>, Error> {
         RUNTIME.block_on(self.write_if_not_exists_async())
     }
 
@@ -29,15 +29,15 @@ impl<'a> R2Path<'a> {
     /// # Note
     /// - The check here only finds an existing file early. The atomic step is in `close`.
     /// - `close` completes the upload only if the file still does not exist.
-    async fn write_if_not_exists_async(self) -> Result<Option<R2WriteOp>, Error> {
+    async fn write_if_not_exists_async(self) -> Result<Option<S3WriteOp>, Error> {
         if self.has_file(Write).await? {
             return Ok(None);
         }
-        Ok(Some(R2WriteOp::new(self.endpoint, self.bucket, self.key)))
+        Ok(Some(S3WriteOp::new(self.endpoint, self.bucket, self.key)))
     }
 }
 
-impl<'a> R2Path<'a> {
+impl<'a> S3Path<'a> {
     //! Write With Headers
 
     /// See `FilePath::overwrite_with_headers`.
@@ -137,18 +137,12 @@ impl<'a> R2Path<'a> {
     /// Builds a `put_object` request with the `data` body and the `headers`.
     async fn put_request(self, data: &[u8], headers: &Headers) -> PutObjectFluentBuilder {
         let body: ByteStream = ByteStream::from(Bytes::copy_from_slice(data));
-        let headers: R2Headers = R2Headers::from(headers);
-        Self::get_client(self.endpoint)
+        let request: PutObjectFluentBuilder = Self::get_client(self.endpoint)
             .await
             .put_object()
             .bucket(self.bucket)
             .key(self.key)
-            .body(body)
-            .set_content_type(headers.content_type)
-            .set_cache_control(headers.cache_control)
-            .set_content_encoding(headers.content_encoding)
-            .set_content_disposition(headers.content_disposition)
-            .set_content_language(headers.content_language)
-            .set_metadata(headers.metadata)
+            .body(body);
+        with_s3_headers!(request, S3Headers::from(headers))
     }
 }

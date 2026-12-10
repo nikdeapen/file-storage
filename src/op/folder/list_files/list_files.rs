@@ -1,9 +1,5 @@
-use crate::op::ListFilesOpInner;
 use crate::Operation::ListFiles;
-#[cfg(feature = "r2")]
-use crate::R2Path;
-use crate::Reason::UnknownFileSystem;
-use crate::{Error, FolderPath, ListFilesOp, LocalPath};
+use crate::{Backend, Error, FolderPath, ListFilesOp};
 
 impl FolderPath {
     //! List Files
@@ -36,20 +32,11 @@ impl FolderPath {
         S: AsRef<str>,
     {
         let prefix: &str = prefix.as_ref();
-        if let Some(path) = LocalPath::new(self.path()) {
-            return path.list_files(prefix).map(|op| ListFilesOp {
-                inner: ListFilesOpInner::Local(op),
-            });
+        match Backend::of(self.path(), ListFiles)? {
+            Backend::Local(path) => path.list_files(prefix).map(ListFilesOp::new),
+            #[cfg(feature = "s3-api")]
+            Backend::S3(path) => path.list_files(prefix).map(ListFilesOp::new),
         }
-
-        #[cfg(feature = "r2")]
-        if let Some(path) = R2Path::new(self.path()) {
-            return path.list_files(prefix).map(|op| ListFilesOp {
-                inner: ListFilesOpInner::R2(op),
-            });
-        }
-
-        Err(Error::new(self.clone(), ListFiles, UnknownFileSystem))
     }
 
     /// Creates a list-files operation on the folder where the files may be unsorted.
@@ -57,19 +44,10 @@ impl FolderPath {
     /// # Note
     /// - It lists the same files as `list_files`, in any order.
     pub fn list_files_unsorted(&self) -> Result<ListFilesOp, Error> {
-        if let Some(path) = LocalPath::new(self.path()) {
-            return path.list_files_unsorted().map(|op| ListFilesOp {
-                inner: ListFilesOpInner::Local(op),
-            });
+        match Backend::of(self.path(), ListFiles)? {
+            Backend::Local(path) => path.list_files_unsorted().map(ListFilesOp::new),
+            #[cfg(feature = "s3-api")]
+            Backend::S3(path) => path.list_files("").map(ListFilesOp::new),
         }
-
-        #[cfg(feature = "r2")]
-        if let Some(path) = R2Path::new(self.path()) {
-            return path.list_files("").map(|op| ListFilesOp {
-                inner: ListFilesOpInner::R2(op),
-            });
-        }
-
-        Err(Error::new(self.clone(), ListFiles, UnknownFileSystem))
     }
 }
