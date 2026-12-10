@@ -12,19 +12,21 @@ mod tests {
     use file_storage::{FilePath, FolderPath, Reason, StoragePath, WriteOp};
     use std::error::Error;
     use std::io::Write;
+    use uuid::Uuid;
 
     /// Creates a new folder for one run of the test with the `name`.
     ///
     /// # Note
     /// - The account and bucket come from `FILE_STORAGE_R2_ACCOUNT` and `FILE_STORAGE_R2_BUCKET`.
-    /// - The `name` keeps tests that start in the same second out of each other's folders.
+    /// - The random id keeps runs that start in the same second apart, like two CI runs.
     fn test_folder(name: &str) -> Result<FolderPath, Box<dyn Error>> {
         let account: String = std::env::var("FILE_STORAGE_R2_ACCOUNT")
             .map_err(|_| "set FILE_STORAGE_R2_ACCOUNT to run the R2 tests")?;
         let bucket: String = std::env::var("FILE_STORAGE_R2_BUCKET")
             .map_err(|_| "set FILE_STORAGE_R2_BUCKET to run the R2 tests")?;
         let folder: String = format!("https://{}.r2.cloudflarestorage.com/{}/", account, bucket);
-        let run: String = format!("{}-{}", Utc::now().format("%Y%m%d-%H%M%S"), name);
+        let time: String = Utc::now().format("%Y%m%d-%H%M%S").to_string();
+        let run: String = format!("{}-{}-{}", time, name, Uuid::new_v4());
         Ok(StoragePath::parse(folder)?.with_appended(run).make_folder())
     }
 
