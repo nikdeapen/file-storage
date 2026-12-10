@@ -4,6 +4,7 @@
 use chrono::Utc;
 use file_storage::{r2, FilePath, StoragePath};
 use std::error::Error;
+use uuid::Uuid;
 
 /// Gets the environment variable with the `name`.
 fn env(name: &str) -> Result<String, Box<dyn Error>> {
@@ -15,7 +16,9 @@ fn env(name: &str) -> Result<String, Box<dyn Error>> {
 fn set_credentials() -> Result<(), Box<dyn Error>> {
     let account: String = env("FILE_STORAGE_R2_ACCOUNT")?;
     let bucket: String = env("FILE_STORAGE_R2_BUCKET")?;
-    let name: String = format!("{}-credentials.file", Utc::now().format("%Y%m%d-%H%M%S"));
+    // The random id keeps runs that start in the same second apart, like two CI runs.
+    let time: String = Utc::now().format("%Y%m%d-%H%M%S").to_string();
+    let name: String = format!("{}-credentials-{}.file", time, Uuid::new_v4());
     let path: String = format!(
         "https://{}.r2.cloudflarestorage.com/{}/{}",
         account, bucket, name
