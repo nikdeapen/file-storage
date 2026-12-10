@@ -61,6 +61,32 @@ pub fn list_files(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// Tests the `list_files_with_prefix` function on the `folder`.
+pub fn list_files_with_prefix(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
+    folder.delete_files()?;
+    write_files(folder)?;
+
+    // A prefix can end inside a name. `b` matches `b.txt` and the files in `b/`.
+    let test_cases: [(&str, &[&str]); 6] = [
+        ("", FILES),
+        ("b", &["b.txt", "b/a", "b/b", "b/c"]),
+        ("b/", &["b/a", "b/b", "b/c"]),
+        ("b/b", &["b/b"]),
+        ("c", &["c"]),
+        ("d", &[]),
+    ];
+    for (prefix, expected) in test_cases {
+        let prefix: String = prefix.replace('/', &folder.file_separator().to_string());
+        let files: Vec<FilePath> = folder
+            .list_files_with_prefix(&prefix)?
+            .collect::<Result<Vec<FilePath>, _>>()?;
+        assert_eq!(names(folder, &files), expected, "{prefix}");
+    }
+
+    folder.delete_files()?;
+    Ok(())
+}
+
 /// Tests the `delete_files` function on the `folder`.
 pub fn delete_files(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
     folder.delete_files()?;

@@ -28,7 +28,13 @@ impl R2ListFilesOp {
     //! Construction
 
     /// Creates the [R2ListFilesOp].
-    pub(in crate::system::r2) async fn from_async(path: R2Path<'_>) -> Result<Self, Error> {
+    ///
+    /// # Note
+    /// - Only the keys that start with the `prefix` after the `path` are listed.
+    pub(in crate::system::r2) async fn from_async(
+        path: R2Path<'_>,
+        prefix: &str,
+    ) -> Result<Self, Error> {
         let root: FolderPath = path.path.clone().to_folder()?;
         let bucket_root: StoragePath = StoragePath::parse(root.base_path())
             .map_err(|e| Error::from_source(root.clone(), ListFiles, e))?;
@@ -38,7 +44,7 @@ impl R2ListFilesOp {
         > = client
             .list_objects_v2()
             .bucket(path.bucket)
-            .prefix(path.key)
+            .prefix(format!("{}{}", path.key, prefix))
             .into_paginator()
             .send();
         Ok(Self {

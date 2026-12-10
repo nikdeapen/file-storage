@@ -13,6 +13,10 @@ use std::path::{Path, PathBuf};
 pub(crate) struct LocalListFilesOp {
     root: FolderPath,
     sorted: bool,
+
+    /// The start of every listed path, if it is more than the root.
+    prefix: Option<String>,
+
     stack: Vec<Folder>,
 }
 
@@ -89,16 +93,21 @@ impl LocalListFilesOp {
     //! Construction
 
     /// Creates the [LocalListFilesOp].
-    pub(crate) fn new(root: FolderPath, sorted: bool) -> Result<Self, Error> {
+    ///
+    /// # Note
+    /// - Only the files that start with the `prefix` after the `root` are listed.
+    pub(crate) fn new(root: FolderPath, sorted: bool, prefix: &str) -> Result<Self, Error> {
         let entries: Vec<DirEntry> = Self::read_dir(&root, root.path().path(), sorted)?;
         let real_path: PathBuf = match std::fs::canonicalize(root.as_str()) {
             Ok(real_path) => real_path,
             Err(e) if is_not_found(&e) => PathBuf::default(),
             Err(e) => return Err(Error::from_source(root.clone(), ListFiles, e)),
         };
+        let prefix: Option<String> = (!prefix.is_empty()).then(|| format!("{}{}", root, prefix));
         Ok(Self {
             root,
             sorted,
+            prefix,
             stack: vec![Folder { entries, real_path }],
         })
     }
@@ -124,6 +133,7 @@ impl LocalListFilesOp {
             // Windows caches `DirEntry::metadata` from the listing. It would keep a deleted file.
             let metadata: std::io::Result<Metadata> = std::fs::metadata(entry.path());
             match metadata {
+                Ok(metadata) if !self.may_match(&entry, metadata.is_dir()) => continue,
                 Ok(metadata) if metadata.is_file() => {
                     return Some(self.file_from_entry(&entry));
                 }
@@ -137,6 +147,24 @@ impl LocalListFilesOp {
                 Err(e) => return Some(Err(Error::from_source(self.root.clone(), ListFiles, e))),
             }
         }
+    }
+
+    /// Checks if the path of the `entry` starts with the prefix, or is a folder that may hold one.
+    ///
+    /// # Note
+    /// - A folder is compared with a trailing file separator, as the paths of its files have it.
+    fn may_match(&self, entry: &DirEntry, is_folder: bool) -> bool {
+        let Some(prefix) = &self.prefix else {
+            return true;
+        };
+        let mut path: Vec<u8> = entry.path().into_os_string().into_encoded_bytes();
+        if is_folder {
+            let mut buffer: [u8; 4] = [0u8; 4];
+            let separator: &str = self.root.file_separator().encode_utf8(&mut buffer);
+            path.extend_from_slice(separator.as_bytes());
+        }
+        let prefix: &[u8] = prefix.as_bytes();
+        path.starts_with(prefix) || (is_folder && prefix.starts_with(&path))
     }
 
     /// Pushes the folder at the `entry` onto the walk.

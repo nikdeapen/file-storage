@@ -21,15 +21,30 @@ impl FolderPath {
     /// - Local entries that are neither files nor folders, such as sockets, are skipped.
     /// - A local file name that is not UTF-8 is an error.
     pub fn list_files(&self) -> Result<ListFilesOp, Error> {
+        self.list_files_with_prefix("")
+    }
+
+    /// Creates a list-files operation on the files whose paths start with the `prefix`.
+    ///
+    /// # Note
+    /// - The `prefix` is matched to the path after the folder, such as `logs/2026-`.
+    /// - Its separators must be the folder's `file_separator`.
+    /// - It lists like `list_files` otherwise.
+    /// - Cloudflare R2 sends only the matching files. A local listing skips the other folders.
+    pub fn list_files_with_prefix<S>(&self, prefix: S) -> Result<ListFilesOp, Error>
+    where
+        S: AsRef<str>,
+    {
+        let prefix: &str = prefix.as_ref();
         if let Some(path) = LocalPath::new(self.path()) {
-            return path.list_files().map(|op| ListFilesOp {
+            return path.list_files(prefix).map(|op| ListFilesOp {
                 inner: ListFilesOpInner::Local(op),
             });
         }
 
         #[cfg(feature = "r2")]
         if let Some(path) = R2Path::new(self.path()) {
-            return path.list_files().map(|op| ListFilesOp {
+            return path.list_files(prefix).map(|op| ListFilesOp {
                 inner: ListFilesOpInner::R2(op),
             });
         }
@@ -50,7 +65,7 @@ impl FolderPath {
 
         #[cfg(feature = "r2")]
         if let Some(path) = R2Path::new(self.path()) {
-            return path.list_files().map(|op| ListFilesOp {
+            return path.list_files("").map(|op| ListFilesOp {
                 inner: ListFilesOpInner::R2(op),
             });
         }
