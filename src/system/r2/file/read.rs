@@ -1,9 +1,10 @@
+use crate::system::r2::file::get_object::{Condition, Got};
 use crate::system::r2::r2_path::RUNTIME;
 use crate::system::{R2Path, R2ReadOp};
 use crate::Operation::Read;
-use crate::{ByteRange, Error};
-use aws_sdk_s3::error::{ProvideErrorMetadata, SdkError};
-use aws_sdk_s3::operation::get_object::{GetObjectError, GetObjectOutput};
+use crate::Reason::FileNotFound;
+use crate::{ByteRange, Error, FileVersion};
+use aws_sdk_s3::operation::get_object::GetObjectOutput;
 use aws_sdk_s3::primitives::ByteStream;
 
 impl<'a> R2Path<'a> {
@@ -11,7 +12,8 @@ impl<'a> R2Path<'a> {
 
     /// See `FilePath::read_range_if_exists`.
     pub(crate) fn read_range_if_exists(self, range: ByteRange) -> Result<Option<R2ReadOp>, Error> {
-        RUNTIME.block_on(self.read_range_if_exists_async(range))
+        let got: Got = RUNTIME.block_on(self.read_range_async(range, Condition::None))?;
+        Ok(got.object().map(R2ReadOp::from))
     }
 
     /// See `FilePath::read_to_vec_if_exists`.
@@ -22,19 +24,23 @@ impl<'a> R2Path<'a> {
         RUNTIME.block_on(self.read_to_vec_if_exists_async(target))
     }
 
-    /// See `FilePath::read_range_if_exists`.
+    /// Reads the `range` of the object if the `condition` is met.
     ///
     /// # Note
     /// - HTTP has no empty range. An empty range gets its first byte, which is dropped.
-    async fn read_range_if_exists_async(self, range: ByteRange) -> Result<Option<R2ReadOp>, Error> {
-        let object: Option<GetObjectOutput> = self.get_object(Self::range_header(range)).await?;
-        Ok(object.map(|mut object| {
-            if range.len() == Some(0) {
-                object.body = ByteStream::default();
-                object.content_length = Some(0);
-            }
-            R2ReadOp::from(object)
-        }))
+    async fn read_range_async(
+        self,
+        range: ByteRange,
+        condition: Condition<'_>,
+    ) -> Result<Got, Error> {
+        let mut got: Got = self
+            .get_object(Self::range_header(range), condition)
+            .await?;
+        if let (Got::Object(object), Some(0)) = (&mut got, range.len()) {
+            object.body = ByteStream::default();
+            object.content_length = Some(0);
+        }
+        Ok(got)
     }
 
     /// See `FilePath::read_to_vec_if_exists`.
@@ -45,7 +51,9 @@ impl<'a> R2Path<'a> {
         self,
         target: &mut Vec<u8>,
     ) -> Result<Option<usize>, Error> {
-        let Some(object) = self.get_object(None).await? else {
+        let object: Option<GetObjectOutput> =
+            self.get_object(None, Condition::None).await?.object();
+        let Some(object) = object else {
             return Ok(None);
         };
         let mut body: ByteStream = object.body;
@@ -64,39 +72,30 @@ impl<'a> R2Path<'a> {
         }
         Ok(Some(total))
     }
+}
 
-    /// Gets the object, or the `range` of it given as a `Range` header.
-    ///
-    /// # Note
-    /// - It is `None` if the object does not exist.
-    /// - A missing bucket is an error. A GET tells it apart from a missing key. A HEAD cannot.
-    /// - R2 refuses a range that starts past the end. It is an empty object with no version.
-    async fn get_object(self, range: Option<String>) -> Result<Option<GetObjectOutput>, Error> {
-        let result: Result<GetObjectOutput, SdkError<GetObjectError>> =
-            Self::get_client(self.endpoint)
-                .await
-                .get_object()
-                .bucket(self.bucket)
-                .key(self.key)
-                .set_range(range)
-                .send()
-                .await;
-        match result {
-            Ok(object) => Ok(Some(object)),
-            Err(error)
-                if matches!(error.as_service_error(), Some(GetObjectError::NoSuchKey(_))) =>
-            {
-                Ok(None)
-            }
-            Err(error) if error.code() == Some("InvalidRange") => {
-                Ok(Some(GetObjectOutput::builder().content_length(0).build()))
-            }
-            Err(error) if error.code() == Some("NoSuchBucket") => {
-                let message: String = format!("the bucket does not exist: {}", self.bucket);
-                Err(Error::from_message(self.path.clone(), Read, message))
-            }
-            Err(error) => Err(self.sdk_error(Read, error)),
+impl<'a> R2Path<'a> {
+    //! Read By Version
+
+    /// See `FilePath::read_if_changed`.
+    pub(crate) fn read_if_changed(self, version: &FileVersion) -> Result<Option<R2ReadOp>, Error> {
+        let got: Got = RUNTIME.block_on(self.get_object(None, Condition::Changed(version)))?;
+        match got {
+            Got::Object(object) => Ok(Some(R2ReadOp::from(*object))),
+            Got::NotMet => Ok(None),
+            Got::Missing => Err(Error::new(self.path.clone(), Read, FileNotFound)),
         }
+    }
+
+    /// See `FilePath::read_range_if_unchanged`.
+    pub(crate) fn read_range_if_unchanged(
+        self,
+        range: ByteRange,
+        version: &FileVersion,
+    ) -> Result<Option<R2ReadOp>, Error> {
+        let condition: Condition = Condition::Unchanged(version);
+        let got: Got = RUNTIME.block_on(self.read_range_async(range, condition))?;
+        Ok(got.object().map(R2ReadOp::from))
     }
 }
 
