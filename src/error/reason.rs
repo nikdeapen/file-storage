@@ -8,7 +8,7 @@ pub enum Reason {
     /// No backend on this host handles the path, such as a Windows path on Unix.
     UnknownFileSystem,
 
-    /// The backend cannot do the operation, such as an atomic delete on Cloudflare R2.
+    /// The backend cannot do the operation, such as an atomic delete on S3.
     UnsupportedOperation,
 
     /// The file does not exist.

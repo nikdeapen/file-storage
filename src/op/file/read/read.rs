@@ -17,7 +17,7 @@ impl FilePath {
     /// - It is `None` if the file does not exist.
     /// - A local folder at the path is not a file. It is `None`, like in `exists`.
     /// - Anything else at a local path, such as a FIFO or a device, is an error.
-    /// - On Cloudflare R2 a missing bucket is an error. `exists` returns `false` for it.
+    /// - On S3 a missing bucket is an error. `exists` returns `false` for it.
     pub fn read_if_exists(&self) -> Result<Option<ReadOp>, Error> {
         self.read_range_if_exists(..)
     }

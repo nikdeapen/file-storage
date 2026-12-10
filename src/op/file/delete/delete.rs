@@ -10,7 +10,7 @@ impl FilePath {
     ///
     /// # Note
     /// - It succeeds if the file was deleted or did not exist.
-    /// - On Cloudflare R2 a missing bucket is an error.
+    /// - On S3 a missing bucket is an error.
     /// - An empty local folder at the path is deleted. A folder with anything in it is an error.
     /// - A local symlink is deleted itself, never its target.
     pub fn delete(&self) -> Result<(), Error> {
@@ -25,7 +25,7 @@ impl FilePath {
     ///
     /// # Atomic
     /// - This is an atomic operation. `Ok(true)` is only returned once per deleted file.
-    /// - Cloudflare R2 cannot do this atomically. It returns `UnsupportedOperation`.
+    /// - S3 cannot do this atomically. It returns `UnsupportedOperation`.
     ///
     /// # Note
     /// - It is `true` if the file existed and was deleted. It is `false` if it did not exist.
@@ -67,7 +67,7 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "s3-api")]
+    #[cfg(feature = "r2")]
     #[test]
     fn r2_delete_if_exists_is_unsupported() {
         let file: FilePath = file("https://account.r2.cloudflarestorage.com/bucket/file.txt");

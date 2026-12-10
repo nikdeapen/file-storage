@@ -4,8 +4,8 @@ use std::time::SystemTime;
 /// The metadata of a file.
 ///
 /// # Headers
-/// - Cloudflare R2 gives the headers the file was written with. See `Headers`.
-/// - R2 may add a default `Content-Type` to a file written without one.
+/// - S3 gives the headers the file was written with. See `Headers`.
+/// - S3 may add a default `Content-Type` to a file written without one.
 /// - Local files have no headers.
 #[must_use]
 #[derive(Clone, Eq, PartialEq, Hash, Debug)]

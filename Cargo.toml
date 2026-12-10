@@ -23,6 +23,7 @@ must_use_candidate = "warn"
 
 [features]
 r2 = ["s3-api"]
+s3 = ["s3-api"]
 # The S3 API that the providers above share. Enable a provider instead.
 s3-api = [
     "dep:aws-config",

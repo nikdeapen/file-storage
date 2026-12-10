@@ -58,17 +58,17 @@ impl<'a> S3Path<'a> {
             Condition::Unchanged(version) => (Some(version.as_str().to_string()), None),
             Condition::Changed(version) => (None, Some(version.as_str().to_string())),
         };
-        let result: Result<GetObjectOutput, SdkError<GetObjectError>> =
-            Self::get_client(self.endpoint)
-                .await
-                .get_object()
-                .bucket(self.bucket)
-                .key(self.key)
-                .set_range(range)
-                .set_if_match(if_match)
-                .set_if_none_match(if_none_match)
-                .send()
-                .await;
+        let result: Result<GetObjectOutput, SdkError<GetObjectError>> = self
+            .client()
+            .await
+            .get_object()
+            .bucket(self.bucket)
+            .key(self.key)
+            .set_range(range)
+            .set_if_match(if_match)
+            .set_if_none_match(if_none_match)
+            .send()
+            .await;
         result
             .map(|object| Got::Object(Box::new(object)))
             .or_else(|error| self.get_error(error))

@@ -14,7 +14,7 @@ pub(in crate::op) enum ListFilesOpInner {
     /// A local list-files operation.
     Local(LocalListFilesOp),
 
-    /// An S3 API list-files operation, such as on Cloudflare R2.
+    /// An S3 API list-files operation, such as on Cloudflare R2 or AWS S3.
     #[cfg(feature = "s3-api")]
     S3(S3ListFilesOp),
 }

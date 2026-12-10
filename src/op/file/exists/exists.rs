@@ -9,8 +9,8 @@ impl FilePath {
     /// # Note
     /// - A local file system may ignore letter case and Unicode normalization.
     /// - On macOS and Windows `a.txt` matches `A.txt` by default.
-    /// - Cloudflare R2 matches exact bytes.
-    /// - On Cloudflare R2 a missing bucket looks like a missing file. It returns `false`.
+    /// - S3 matches exact bytes.
+    /// - On S3 a missing bucket looks like a missing file. It returns `false`.
     /// - A local folder at the path is not a file. It returns `false`.
     /// - Local symlinks are followed. A broken link is not a file.
     /// - Anything else at a local path, such as a FIFO or a device, is an error.

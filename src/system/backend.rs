@@ -9,7 +9,7 @@ pub(crate) enum Backend<'a> {
     /// A local file system.
     Local(LocalPath<'a>),
 
-    /// An object store with the S3 API, such as Cloudflare R2.
+    /// An object store with the S3 API, such as Cloudflare R2 or AWS S3.
     #[cfg(feature = "s3-api")]
     S3(S3Path<'a>),
 }

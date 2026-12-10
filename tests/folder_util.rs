@@ -48,6 +48,14 @@ fn list_names(folder: &FolderPath) -> Result<Vec<String>, Box<dyn Error>> {
     Ok(names)
 }
 
+/// Tests the operations on the `folder`.
+pub fn test_folder(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
+    list(folder)?;
+    list_files(folder)?;
+    list_files_with_prefix(folder)?;
+    delete_files(folder)
+}
+
 /// Tests the `list` function on the `folder`.
 pub fn list(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
     folder.delete_files()?;

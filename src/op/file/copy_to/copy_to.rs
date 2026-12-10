@@ -14,8 +14,9 @@ impl FilePath {
     /// # Note
     /// - A missing file fails with `FileNotFound`, like in `read`.
     /// - Within one Cloudflare R2 account and jurisdiction, the data never leaves R2.
+    /// - Within one AWS S3 region, the data never leaves S3.
     /// - Any other copy streams the data through this process.
-    /// - Cloudflare R2 headers are copied. A local copy is a new file with default permissions.
+    /// - S3 headers are copied. A local copy is a new file with default permissions.
     pub fn copy_to(&self, target: &FilePath) -> Result<(), Error> {
         #[cfg(feature = "s3-api")]
         if let (Some(path), Some(target)) = (S3Path::new(self.path()), S3Path::new(target.path())) {

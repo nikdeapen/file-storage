@@ -13,7 +13,8 @@ impl<'a> S3Path<'a> {
 
     /// See `FilePath::delete`.
     async fn delete_async(self) -> Result<(), Error> {
-        let response = Self::get_client(self.endpoint)
+        let response = self
+            .client()
             .await
             .delete_object()
             .bucket(self.bucket)

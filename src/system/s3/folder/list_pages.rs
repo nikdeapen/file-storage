@@ -17,7 +17,7 @@ impl<'a> S3Path<'a> {
     /// - A `delimited` listing groups the deeper keys by their start, up to the next `/`.
     /// - Each page is only requested once it is awaited.
     pub(in crate::system::s3) async fn list_pages(self, prefix: &str, delimited: bool) -> Pages {
-        Self::get_client(self.endpoint)
+        self.client()
             .await
             .list_objects_v2()
             .bucket(self.bucket)
