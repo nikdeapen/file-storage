@@ -4,6 +4,7 @@ pub(crate) use r2_write_op::*;
 mod r2_read_op;
 mod r2_write_op;
 
+mod copy_to;
 mod delete;
 mod exists;
 mod metadata;

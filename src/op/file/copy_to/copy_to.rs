@@ -1,3 +1,5 @@
+#[cfg(feature = "r2")]
+use crate::R2Path;
 use crate::{Error, FilePath, Operation, ReadOp, WriteOp};
 
 impl FilePath {
@@ -11,9 +13,21 @@ impl FilePath {
     ///
     /// # Note
     /// - A missing file fails with `FileNotFound`, like in `read`.
-    /// - The data streams through this process, even between two Cloudflare R2 paths.
+    /// - Within one Cloudflare R2 account and jurisdiction, the data never leaves R2.
+    /// - Any other copy streams the data through this process.
     /// - Cloudflare R2 headers are copied. A local copy is a new file with default permissions.
     pub fn copy_to(&self, target: &FilePath) -> Result<(), Error> {
+        #[cfg(feature = "r2")]
+        if let (Some(path), Some(target)) = (R2Path::new(self.path()), R2Path::new(target.path())) {
+            if path.copy_to(target)? {
+                return Ok(());
+            }
+        }
+        self.stream_to(target)
+    }
+
+    /// Copies the file to the `target` by streaming the data through this process.
+    fn stream_to(&self, target: &FilePath) -> Result<(), Error> {
         let mut read: ReadOp = self.read()?;
         let mut write: WriteOp = target.write()?;
         if let Some(size) = read.size() {
