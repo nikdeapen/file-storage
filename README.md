@@ -69,6 +69,9 @@ object or client needs to be created or managed.
 
 `FolderPath` supports `list_files` and `delete_files`. Both cover every file beneath the folder.
 
+`list_files_with_prefix` lists only the files whose paths after the folder start with a prefix, such
+as `logs/2026-`. Cloudflare R2 filters the keys itself, so only the matching files are sent.
+
 Most file operations also have an `_if_exists` or `_if_not_exists` form. These are atomic. A
 backend that cannot do one atomically returns `UnsupportedOperation`. Cloudflare R2 cannot delete
 atomically. Its `delete_if_exists` is unsupported.

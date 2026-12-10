@@ -15,7 +15,7 @@
 - Add folder creation.
 - Add folder listing.
 - Add `exists` for folders.
-- Add filtered listing by prefix or glob pattern.
+- Add filtered listing by a glob pattern.
 - Add appending to a file.
 
 ## Path

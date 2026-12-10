@@ -31,6 +31,7 @@ mod tests {
         let folder: FolderPath = FolderPath::temp()?;
 
         folder_util::list_files(&folder)?;
+        folder_util::list_files_with_prefix(&folder)?;
         folder_util::delete_files(&folder)?;
 
         remove(&folder)
@@ -68,6 +69,7 @@ mod tests {
 
         file_util::test_file(&verbatim.clone_append("file").to_file()?, true)?;
         folder_util::list_files(&verbatim)?;
+        folder_util::list_files_with_prefix(&verbatim)?;
         folder_util::delete_files(&verbatim)?;
 
         remove(&folder)
