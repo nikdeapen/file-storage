@@ -14,6 +14,9 @@ use std::fs::{DirEntry, Metadata};
 pub(crate) struct LocalListOp {
     root: FolderPath,
 
+    /// The directory being listed. Equals `root` unless the prefix descends into a subfolder.
+    dir: FolderPath,
+
     /// The entries left to list, in reverse order.
     entries: Vec<DirEntry>,
 }
@@ -21,10 +24,36 @@ pub(crate) struct LocalListOp {
 impl LocalListOp {
     //! Construction
 
-    /// Creates the [LocalListOp].
-    pub(crate) fn new(root: FolderPath) -> Result<Self, Error> {
-        let entries: Vec<DirEntry> = LocalListFilesOp::read_dir(&root, root.as_str(), true, List)?;
-        Ok(Self { root, entries })
+    /// Creates the [LocalListOp] for entries starting with the `prefix`.
+    pub(crate) fn new(root: FolderPath, prefix: &str) -> Result<Self, Error> {
+        let sep: char = root.file_separator();
+        let (dir, name_prefix): (FolderPath, &str) = match prefix.rfind(sep) {
+            Some(pos) => {
+                let sub_len: usize = pos + sep.len_utf8();
+                (
+                    root.clone_append(&prefix[..sub_len]).make_folder(),
+                    &prefix[sub_len..],
+                )
+            }
+            None => (root.clone(), prefix),
+        };
+        let mut entries: Vec<DirEntry> =
+            LocalListFilesOp::read_dir(&root, dir.as_str(), true, List)?;
+        if !name_prefix.is_empty() {
+            let prefix_bytes: &[u8] = name_prefix.as_bytes();
+            entries.retain(|entry| {
+                entry
+                    .file_name()
+                    .as_encoded_bytes()
+                    .starts_with(prefix_bytes)
+            });
+        }
+        Ok(Self { root, dir, entries })
+    }
+
+    /// Gets the folder being listed.
+    pub(crate) fn root(&self) -> &FolderPath {
+        &self.root
     }
 }
 
@@ -55,7 +84,7 @@ impl LocalListOp {
         let name: &str = name.to_str().ok_or_else(|| {
             Error::from_message(self.root.clone(), List, "the listed name is not UTF-8")
         })?;
-        let path: StoragePath = self.root.clone_append(name);
+        let path: StoragePath = self.dir.clone_append(name);
         if is_folder {
             return Ok(FolderEntry::Folder(path.make_folder()));
         }

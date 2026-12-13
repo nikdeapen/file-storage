@@ -1,8 +1,21 @@
 use crate::StoragePath;
 
 /// A file path.
+///
+/// # Example
+/// ```
+/// use file_storage::FilePath;
+///
+/// let file = FilePath::temp()?;
+/// file.write_data("hello")?;
+/// assert_eq!(file.read_as_string()?, "hello");
+/// file.overwrite_data("world")?;
+/// assert_eq!(file.read_as_string()?, "world");
+/// file.delete()?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[must_use]
-#[derive(Clone, Ord, PartialOrd, Eq, PartialEq, Hash, Debug)]
+#[derive(Clone, Ord, PartialOrd, Eq, PartialEq, Hash)]
 pub struct FilePath {
     path: StoragePath,
 }

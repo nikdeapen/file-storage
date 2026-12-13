@@ -20,6 +20,9 @@ pub(crate) struct S3ListOp {
     /// The bucket's root folder. Each key is appended to it.
     bucket_root: StoragePath,
 
+    /// The full key prefix queried on S3.
+    full_prefix: String,
+
     /// The entries left from the current page, in reverse order.
     entries: Vec<FolderEntry>,
     finished: bool,
@@ -43,15 +46,22 @@ impl S3ListOp {
         let root: FolderPath = path.path.clone().into_folder()?;
         let bucket_root: StoragePath = StoragePath::parse(root.base_path())
             .map_err(|e| Error::from_source(root.clone(), operation, e))?;
+        let full_prefix: String = format!("{}{}", root.relative_path(), prefix);
         let pages: Mutex<Pages> = Mutex::new(path.list_pages(prefix, delimited).await);
         Ok(Self {
             root,
             operation,
             bucket_root,
+            full_prefix,
             entries: Vec::default(),
             finished: false,
             pages,
         })
+    }
+
+    /// Gets the folder being listed.
+    pub(crate) fn root(&self) -> &FolderPath {
+        &self.root
     }
 }
 
@@ -91,13 +101,12 @@ impl S3ListOp {
             .into_iter()
             .filter_map(|object| object.key)
             .filter(|key| !key.ends_with('/'));
-        let root_prefix: &str = self.root.relative_path();
         let folders = page
             .common_prefixes
             .unwrap_or_default()
             .into_iter()
             .filter_map(|prefix| prefix.prefix)
-            .filter(|prefix| prefix.as_str() != root_prefix);
+            .filter(|prefix| prefix.as_str() != self.full_prefix);
         let mut keys: Vec<String> = files.chain(folders).collect();
         keys.sort_unstable_by(|a, b| b.cmp(a));
         keys.iter().map(|key| self.to_entry(key)).collect()
@@ -175,6 +184,7 @@ mod tests {
             root,
             operation: List,
             bucket_root,
+            full_prefix: "dir/".to_string(),
             entries: Vec::default(),
             finished: true,
             pages: Mutex::new(PaginationStream::new(

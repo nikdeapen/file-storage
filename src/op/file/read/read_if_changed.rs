@@ -20,7 +20,9 @@ impl FilePath {
         match Backend::of(self.path(), Read)? {
             Backend::Local(_) => Err(Error::new(self.clone(), Read, UnsupportedOperation)),
             #[cfg(any(feature = "r2", feature = "s3"))]
-            Backend::S3(path) => Ok(path.read_if_changed(version)?.map(ReadOp::new)),
+            Backend::S3(path) => Ok(path
+                .read_if_changed(version)?
+                .map(|op| ReadOp::new(self.clone(), op))),
         }
     }
 }

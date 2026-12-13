@@ -248,6 +248,11 @@ fn read_by_version(file: &FilePath) -> Result<(), Box<dyn Error>> {
     assert_eq!(read_all(file.read_if_changed(&stale)?)?, "Hello, World!");
 
     // A range is read only while the file is at the version.
+    assert_eq!(
+        read_all(file.read_if_unchanged(&version)?)?,
+        "Hello, World!"
+    );
+    assert!(file.read_if_unchanged(&stale)?.is_none());
     let range: Option<ReadOp> = file.read_range_if_unchanged(7.., &version)?;
     assert_eq!(read_all(range)?, "World!");
     assert!(file.read_range_if_unchanged(7.., &stale)?.is_none());
@@ -393,8 +398,30 @@ fn write_op_with_headers(file: &FilePath) -> Result<(), Box<dyn Error>> {
     let mut write: WriteOp = file.write()?.with_headers(&test_headers());
     write.write_all(b"data")?;
     write.close()?;
+    let read: ReadOp = file.read()?;
+    assert_eq!(read.size(), Some(4));
+    assert!(format!("{read:?}").contains(file.as_str()));
+    if file.is_local_path() {
+        assert!(read.headers().is_empty());
+    } else {
+        assert_eq!(read.headers().get("content-type"), Some("text/plain"));
+    }
     assert_eq!(file.read_as_string()?, "data");
     assert_test_headers(file)?;
+
+    // Streaming overwrite replaces an existing file and discarding it keeps the old data.
+    let mut dropped: WriteOp = file.overwrite()?;
+    dropped.write_all(b"discarded")?;
+    drop(dropped);
+    assert_eq!(file.read_as_string()?, "data");
+
+    let mut overwrite: WriteOp = file.overwrite()?;
+    overwrite.write_all(b"replaced")?;
+    overwrite.close()?;
+    assert_eq!(file.read_as_string()?, "replaced");
+
+    file.overwrite_data("headerless")?;
+    assert_eq!(file.read_as_string()?, "headerless");
 
     file.delete()?;
     Ok(())
@@ -436,7 +463,7 @@ fn overwrite_if_unchanged(file: &FilePath) -> Result<(), Box<dyn Error>> {
     assert_eq!(file.read_as_string()?, "second");
 
     // The returned version works for the next overwrite.
-    let third = file.overwrite_with_headers_if_unchanged("third", &headers, &second)?;
+    let third = file.overwrite_if_unchanged("third", &second)?;
     let third: FileVersion = third.ok_or("the returned version was refused")?;
     assert_eq!(file.read_as_string()?, "third");
 

@@ -42,6 +42,9 @@ pub(crate) struct S3WriteOp {
     part_size: usize,
     part_number: i32,
     completed_parts: Vec<CompletedPart>,
+
+    /// Whether `close` replaces the target. Otherwise it only creates the target.
+    replace: bool,
     completed: bool,
     failed: bool,
 }
@@ -155,7 +158,12 @@ impl S3WriteOp {
     //! Construction
 
     /// Creates the [S3WriteOp]. The upload starts with the first part.
-    pub(in crate::system::s3) fn new(client: Client, bucket: &str, key: &str) -> Self {
+    pub(in crate::system::s3) fn new(
+        client: Client,
+        bucket: &str,
+        key: &str,
+        replace: bool,
+    ) -> Self {
         Self {
             client,
             bucket: bucket.to_string(),
@@ -166,6 +174,7 @@ impl S3WriteOp {
             part_size: Self::MIN_PART_SIZE,
             part_number: 1,
             completed_parts: Vec::new(),
+            replace,
             completed: false,
             failed: false,
         }
@@ -240,16 +249,17 @@ impl S3WriteOp {
         let upload: CompletedMultipartUpload = CompletedMultipartUpload::builder()
             .set_parts(Some(parts))
             .build();
-        let result = self
+        let mut request = self
             .client
             .complete_multipart_upload()
             .bucket(&self.bucket)
             .key(&self.key)
             .upload_id(upload_id)
-            .multipart_upload(upload)
-            .if_none_match("*")
-            .send()
-            .await;
+            .multipart_upload(upload);
+        if !self.replace {
+            request = request.if_none_match("*");
+        }
+        let result = request.send().await;
         match result {
             Ok(_output) => Ok(()),
             Err(error)
@@ -271,13 +281,15 @@ impl S3WriteOp {
     async fn put_single_async(&mut self) -> Result<(), io::Error> {
         let data: Vec<u8> = std::mem::take(&mut self.buffer);
         let headers: S3Headers = S3Headers::from(&std::mem::take(&mut self.headers));
-        let request = self
+        let mut request = self
             .client
             .put_object()
             .bucket(&self.bucket)
             .key(&self.key)
-            .body(ByteStream::from(Bytes::from(data)))
-            .if_none_match("*");
+            .body(ByteStream::from(Bytes::from(data)));
+        if !self.replace {
+            request = request.if_none_match("*");
+        }
         match with_s3_headers!(request, headers).send().await {
             Ok(_output) => Ok(()),
             Err(error)
@@ -385,6 +397,7 @@ mod tests {
             part_size: S3WriteOp::MIN_PART_SIZE,
             part_number: 1,
             completed_parts: Vec::default(),
+            replace: false,
             completed: true,
             failed: false,
         }

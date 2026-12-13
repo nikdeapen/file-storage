@@ -1,11 +1,15 @@
 #[cfg(any(feature = "r2", feature = "s3"))]
 use crate::S3ReadOp;
-use crate::{FileVersion, Headers, LocalReadOp};
+use crate::{FilePath, FileVersion, Headers, LocalReadOp};
 use std::fmt::{Debug, Formatter};
 use std::io::Read;
 
+/// Empty headers returned for backends that do not store object headers.
+static EMPTY_HEADERS: Headers = Headers::new();
+
 /// A read operation.
 pub struct ReadOp {
+    file: FilePath,
     inner: ReadOpInner,
 }
 
@@ -22,12 +26,15 @@ pub(in crate::op) enum ReadOpInner {
 impl ReadOp {
     //! Construction
 
-    /// Creates the [ReadOp] from a file-system-specific `read` operation.
-    pub(in crate::op) fn new<I>(op: I) -> Self
+    /// Creates the [ReadOp] of the `file` from a file-system-specific `read` operation.
+    pub(in crate::op) fn new<I>(file: FilePath, op: I) -> Self
     where
         I: Into<ReadOpInner>,
     {
-        Self { inner: op.into() }
+        Self {
+            file,
+            inner: op.into(),
+        }
     }
 }
 
@@ -46,7 +53,9 @@ impl From<S3ReadOp> for ReadOpInner {
 
 impl Debug for ReadOp {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ReadOp").finish_non_exhaustive()
+        f.debug_struct("ReadOp")
+            .field("file", &self.file)
+            .finish_non_exhaustive()
     }
 }
 
@@ -73,12 +82,16 @@ impl ReadOp {
 impl ReadOp {
     //! Headers
 
-    /// Gets the headers of the file, if the backend keeps them.
-    pub(crate) fn headers(&self) -> Option<&Headers> {
+    /// Gets the headers of the file.
+    ///
+    /// # Note
+    /// - Local files have no headers, so this returns empty headers.
+    #[must_use]
+    pub fn headers(&self) -> &Headers {
         match &self.inner {
-            ReadOpInner::Local(_) => None,
+            ReadOpInner::Local(_) => &EMPTY_HEADERS,
             #[cfg(any(feature = "r2", feature = "s3"))]
-            ReadOpInner::S3(op) => Some(op.headers()),
+            ReadOpInner::S3(op) => op.headers(),
         }
     }
 }
@@ -87,7 +100,8 @@ impl ReadOp {
     //! Size
 
     /// Gets the size of the data this operation reads, if the backend knows it.
-    pub(crate) fn size(&self) -> Option<u64> {
+    #[must_use]
+    pub fn size(&self) -> Option<u64> {
         match &self.inner {
             ReadOpInner::Local(op) => op.size(),
             #[cfg(any(feature = "r2", feature = "s3"))]

@@ -23,6 +23,17 @@ impl StoragePath {
     /// - An incomplete Windows path fails with `InvalidInput`.
     /// - So does a bare Windows device like `\\.\COM1`.
     /// - With the `r2` or `s3` feature, an invalid URL on that host fails with `InvalidInput`.
+    ///
+    /// # Example
+    /// ```
+    /// use file_storage::StoragePath;
+    ///
+    /// let path = StoragePath::parse("/folder/file.txt")?;
+    /// assert_eq!(path.base_path(), "/");
+    /// assert_eq!(path.relative_path(), "folder/file.txt");
+    /// assert!(path.is_file());
+    /// # Ok::<(), std::io::Error>(())
+    /// ```
     pub fn parse<S>(path: S) -> Result<Self, io::Error>
     where
         S: AsRef<str> + Into<String>,

@@ -16,10 +16,24 @@ impl FolderPath {
     /// - Local entries that are neither files nor folders, such as sockets, are skipped.
     /// - A local name that is not UTF-8 is an error.
     pub fn list(&self) -> Result<ListOp, Error> {
+        self.list_with_prefix("")
+    }
+
+    /// Creates a list operation on the entries whose paths start with the `prefix`.
+    ///
+    /// # Note
+    /// - The `prefix` is matched to the path after the folder, such as `logs/2026-`.
+    /// - Its separators must be the folder's `file_separator`.
+    /// - It lists like `list` otherwise.
+    pub fn list_with_prefix<S>(&self, prefix: S) -> Result<ListOp, Error>
+    where
+        S: AsRef<str>,
+    {
+        let prefix: &str = prefix.as_ref();
         match Backend::of(self.path(), List)? {
-            Backend::Local(path) => path.list().map(ListOp::new),
+            Backend::Local(path) => path.list(prefix).map(ListOp::new),
             #[cfg(any(feature = "r2", feature = "s3"))]
-            Backend::S3(path) => path.list().map(ListOp::new),
+            Backend::S3(path) => path.list(prefix).map(ListOp::new),
         }
     }
 }

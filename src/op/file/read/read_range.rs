@@ -29,11 +29,11 @@ impl FilePath {
         match Backend::of(self.path(), Operation::Read)? {
             Backend::Local(path) => path
                 .read_range_if_exists(range)
-                .map(|op| op.map(ReadOp::new)),
+                .map(|op| op.map(|op| ReadOp::new(self.clone(), op))),
             #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => path
                 .read_range_if_exists(range)
-                .map(|op| op.map(ReadOp::new)),
+                .map(|op| op.map(|op| ReadOp::new(self.clone(), op))),
         }
     }
 }

@@ -63,7 +63,40 @@ pub fn list(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
 
     // Only the entries directly in the folder are listed. `b.txt` sorts before `b/`.
     write_files(folder)?;
+    assert!(format!("{:?}", folder.list()?).contains(folder.as_str()));
     assert_eq!(list_names(folder)?, ["a", "b.txt", "b/", "c"]);
+
+    let vec_entries: Vec<FolderEntry> = folder.list_as_vec()?;
+    assert_eq!(vec_entries.len(), 4);
+    assert!(vec_entries[0].is_file());
+    assert!(vec_entries[0].as_file().is_some());
+    assert!(vec_entries[0].as_folder().is_none());
+    assert!(vec_entries[2].is_folder());
+    assert!(vec_entries[2].as_folder().is_some());
+    assert!(vec_entries[2].as_file().is_none());
+    assert_eq!(
+        vec_entries[0].clone().into_file().unwrap().as_str(),
+        vec_entries[0].clone().into_path().as_str()
+    );
+    assert_eq!(
+        vec_entries[2].clone().into_folder().unwrap().as_str(),
+        vec_entries[2].clone().into_path().as_str()
+    );
+
+    let prefixed: Vec<FolderEntry> = folder.list_with_prefix_as_vec("b")?;
+    let prefixed_names: Vec<String> = prefixed
+        .iter()
+        .map(|entry| name(folder, entry.path().as_str()))
+        .collect();
+    assert_eq!(prefixed_names, ["b.txt", "b/"]);
+
+    let sub_prefix: String = format!("b{}", folder.file_separator());
+    let sub_entries: Vec<FolderEntry> = folder.list_with_prefix_as_vec(&sub_prefix)?;
+    let sub_names: Vec<String> = sub_entries
+        .iter()
+        .map(|entry| name(folder, entry.path().as_str()))
+        .collect();
+    assert_eq!(sub_names, ["b/a", "b/b", "b/c"]);
 
     let sub: FolderPath = folder.clone_append("b/").into_folder()?;
     assert_eq!(list_names(&sub)?, ["a", "b", "c"]);
@@ -125,9 +158,8 @@ pub fn list_files_with_prefix(folder: &FolderPath) -> Result<(), Box<dyn Error>>
     ];
     for (prefix, expected) in test_cases {
         let prefix: String = prefix.replace('/', &folder.file_separator().to_string());
-        let files: Vec<FilePath> = folder
-            .list_files_with_prefix(&prefix)?
-            .collect::<Result<Vec<FilePath>, _>>()?;
+        assert!(format!("{:?}", folder.list_files_with_prefix(&prefix)?).contains(folder.as_str()));
+        let files: Vec<FilePath> = folder.list_files_with_prefix_as_vec(&prefix)?;
         assert_eq!(names(folder, &files), expected, "{prefix}");
     }
 

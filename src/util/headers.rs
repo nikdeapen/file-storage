@@ -12,6 +12,17 @@ use std::hash::{Hash, Hasher};
 /// - The object's own headers are `Content-Type`, `Cache-Control` and `Content-Encoding`.
 /// - `Content-Disposition` and `Content-Language` are the object's own headers too.
 /// - Any other header is stored as custom metadata. S3 receives it as `x-amz-meta-{name}`.
+///
+/// # Example
+/// ```
+/// use file_storage::Headers;
+///
+/// let headers = Headers::new()
+///     .with_header("Content-Type", "text/plain")
+///     .with_header("X-Custom", "value");
+/// assert_eq!(headers.get("content-type"), Some("text/plain"));
+/// assert!(headers.contains("x-custom"));
+/// ```
 #[must_use]
 #[derive(Clone, Debug, Default)]
 pub struct Headers {
@@ -34,8 +45,10 @@ impl Headers {
     //! Construction
 
     /// Creates an empty set of headers.
-    pub fn new() -> Self {
-        Self::default()
+    pub const fn new() -> Self {
+        Self {
+            entries: Vec::new(),
+        }
     }
 }
 
@@ -97,6 +110,14 @@ impl Headers {
         self.entries.len()
     }
 
+    /// Checks if a header with the `name` is present. (case-insensitive)
+    #[must_use]
+    pub fn contains(&self, name: &str) -> bool {
+        self.entries
+            .binary_search_by(|(n, _)| Self::cmp_names(n, name))
+            .is_ok()
+    }
+
     /// Gets the value of the header with the `name`. (case-insensitive)
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&str> {
@@ -107,8 +128,83 @@ impl Headers {
     }
 
     /// Iterates over the headers in order of their names.
-    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.entries.iter().map(|(n, v)| (n.as_str(), v.as_str()))
+    pub fn iter(&self) -> HeadersIter<'_> {
+        HeadersIter {
+            inner: self.entries.iter(),
+        }
+    }
+}
+
+/// An iterator over the headers in a [Headers] set.
+#[must_use]
+#[derive(Clone, Debug)]
+pub struct HeadersIter<'a> {
+    inner: std::slice::Iter<'a, (String, String)>,
+}
+
+impl<'a> Iterator for HeadersIter<'a> {
+    type Item = (&'a str, &'a str);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next().map(|(n, v)| (n.as_str(), v.as_str()))
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.inner.size_hint()
+    }
+}
+
+impl DoubleEndedIterator for HeadersIter<'_> {
+    fn next_back(&mut self) -> Option<Self::Item> {
+        self.inner
+            .next_back()
+            .map(|(n, v)| (n.as_str(), v.as_str()))
+    }
+}
+
+impl ExactSizeIterator for HeadersIter<'_> {}
+
+impl std::iter::FusedIterator for HeadersIter<'_> {}
+
+impl IntoIterator for Headers {
+    type Item = (String, String);
+    type IntoIter = std::vec::IntoIter<(String, String)>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.entries.into_iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a Headers {
+    type Item = (&'a str, &'a str);
+    type IntoIter = HeadersIter<'a>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl<N, V> FromIterator<(N, V)> for Headers
+where
+    N: Into<String>,
+    V: Into<String>,
+{
+    fn from_iter<T: IntoIterator<Item = (N, V)>>(iter: T) -> Self {
+        let mut headers: Self = Self::new();
+        headers.extend(iter);
+        headers
+    }
+}
+
+impl<N, V> Extend<(N, V)> for Headers
+where
+    N: Into<String>,
+    V: Into<String>,
+{
+    fn extend<T: IntoIterator<Item = (N, V)>>(&mut self, iter: T) {
+        for (name, value) in iter {
+            self.set_header(name, value);
+        }
     }
 }
 
@@ -146,6 +242,19 @@ impl Headers {
     {
         self.set_header(name, value);
         self
+    }
+
+    /// Removes the header with the `name` and returns its value. (case-insensitive)
+    pub fn remove_header(&mut self, name: &str) -> Option<String> {
+        self.entries
+            .binary_search_by(|(n, _)| Self::cmp_names(n, name))
+            .ok()
+            .map(|index| self.entries.remove(index).1)
+    }
+
+    /// Removes all headers.
+    pub fn clear(&mut self) {
+        self.entries.clear();
     }
 }
 
@@ -222,5 +331,37 @@ mod tests {
         assert!(a1 < a1_b1);
         assert!(a1_b1 < a2);
         assert!(Headers::new() < a1);
+    }
+
+    #[test]
+    fn contains_remove_clear_and_collections() {
+        let mut headers: Headers = [("B", "2"), ("a", "1"), ("A", "3")].into_iter().collect();
+        assert!(headers.contains("a"));
+        assert!(headers.contains("b"));
+        assert!(!headers.contains("c"));
+        assert_eq!(headers.get("a"), Some("3"));
+
+        let borrowed: Vec<(&str, &str)> = (&headers).into_iter().collect();
+        assert_eq!(borrowed, [("A", "3"), ("B", "2")]);
+        assert_eq!(
+            headers.iter().rev().collect::<Vec<_>>(),
+            [("B", "2"), ("A", "3")]
+        );
+
+        headers.extend([("c", "4")]);
+        assert_eq!(headers.remove_header("C"), Some("4".to_string()));
+        assert_eq!(headers.remove_header("missing"), None);
+
+        let owned: Vec<(String, String)> = headers.clone().into_iter().collect();
+        assert_eq!(
+            owned,
+            [
+                ("A".to_string(), "3".to_string()),
+                ("B".to_string(), "2".to_string())
+            ]
+        );
+
+        headers.clear();
+        assert!(headers.is_empty());
     }
 }

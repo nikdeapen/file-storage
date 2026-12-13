@@ -8,6 +8,8 @@ authors = ["Nik Deapen <nik@deapen.com>"]
 edition = "2021"
 license = "MIT"
 rust-version = "1.94.1"
+keywords = ["storage", "filesystem", "s3", "r2", "cloud"]
+categories = ["filesystem", "api-bindings"]
 
 [package.metadata.docs.rs]
 all-features = true

@@ -25,6 +25,12 @@ impl<'a> S3Path<'a> {
         self.write_with_headers_if_not_exists(data, &Headers::new())
     }
 
+    /// See `FilePath::overwrite`.
+    pub(crate) fn overwrite_op(self) -> S3WriteOp {
+        let client: Client = RUNTIME.block_on(self.client());
+        S3WriteOp::new(client, self.bucket, self.key, true)
+    }
+
     /// See `FilePath::write_if_not_exists`.
     ///
     /// # Note
@@ -35,7 +41,7 @@ impl<'a> S3Path<'a> {
             return Ok(None);
         }
         let client: Client = self.client().await;
-        Ok(Some(S3WriteOp::new(client, self.bucket, self.key)))
+        Ok(Some(S3WriteOp::new(client, self.bucket, self.key, false)))
     }
 }
 

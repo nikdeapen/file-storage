@@ -6,8 +6,8 @@ use crate::Error;
 impl<'a> S3Path<'a> {
     //! List
 
-    /// See `FolderPath::list`.
-    pub(crate) fn list(self) -> Result<S3ListOp, Error> {
-        RUNTIME.block_on(S3ListOp::from_async(self, "", true))
+    /// See `FolderPath::list_with_prefix`.
+    pub(crate) fn list(self, prefix: &str) -> Result<S3ListOp, Error> {
+        RUNTIME.block_on(S3ListOp::from_async(self, prefix, true))
     }
 }

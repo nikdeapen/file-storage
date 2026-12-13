@@ -42,7 +42,7 @@
 /// - Paths compare by their exact text.
 /// - Letter case matters on Windows too. `C:\Foo` and `C:\foo` are not equal.
 #[must_use]
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct StoragePath {
     path: String,
     base_len: usize,
@@ -101,6 +101,11 @@ impl StoragePath {
     #[must_use]
     pub fn file_separator(&self) -> char {
         self.file_separator
+    }
+
+    /// Converts the storage path into its underlying string.
+    pub(in crate::path) fn into_string(self) -> String {
+        self.path
     }
 }
 

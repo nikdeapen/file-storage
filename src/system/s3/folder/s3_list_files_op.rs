@@ -15,6 +15,13 @@ impl From<S3ListOp> for S3ListFilesOp {
     }
 }
 
+impl S3ListFilesOp {
+    /// Gets the folder being listed.
+    pub(crate) fn root(&self) -> &crate::FolderPath {
+        self.op.root()
+    }
+}
+
 impl Iterator for S3ListFilesOp {
     type Item = Result<FilePath, Error>;
 
