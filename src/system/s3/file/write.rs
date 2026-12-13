@@ -75,8 +75,9 @@ impl<'a> S3Path<'a> {
     /// See `FilePath::overwrite_with_headers_if_unchanged`.
     ///
     /// # Note
-    /// - R2 answers a changed file with `PreconditionFailed` and a deleted one with `NoSuchKey`.
-    /// - The new version is the ETag R2 answers a write with.
+    /// - S3 answers a changed file with `PreconditionFailed` or `ConditionalRequestConflict`.
+    /// - S3 answers a deleted file with `NoSuchKey`.
+    /// - The new version is the ETag S3 answers a write with.
     async fn overwrite_with_headers_if_unchanged_async(
         self,
         data: &[u8],
@@ -93,11 +94,14 @@ impl<'a> S3Path<'a> {
                 None => Err(Error::from_message(
                     self.path.clone(),
                     Write,
-                    "R2 sent no version for the write",
+                    "S3 sent no version for the write",
                 )),
             },
             Err(SdkError::ServiceError(error))
-                if matches!(error.err().code(), Some("PreconditionFailed" | "NoSuchKey")) =>
+                if matches!(
+                    error.err().code(),
+                    Some("PreconditionFailed" | "ConditionalRequestConflict" | "NoSuchKey")
+                ) =>
             {
                 Ok(None)
             }
@@ -128,7 +132,10 @@ impl<'a> S3Path<'a> {
         match request.send().await {
             Ok(_output) => Ok(true),
             Err(SdkError::ServiceError(error))
-                if error.err().code() == Some("PreconditionFailed") =>
+                if matches!(
+                    error.err().code(),
+                    Some("PreconditionFailed" | "ConditionalRequestConflict")
+                ) =>
             {
                 Ok(false)
             }

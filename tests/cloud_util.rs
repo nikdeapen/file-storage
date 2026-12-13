@@ -36,7 +36,7 @@ pub fn large_write_with_size_hint(folder: &FolderPath) -> Result<(), Box<dyn Err
 
 /// Tests a copy within the backend of a file with a name that needs encoding.
 pub fn copy_encodes_the_name(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
-    let file: FilePath = folder.clone_append("a b+c%d?é.file").into_file()?;
+    let file: FilePath = folder.clone_append("a b+c%d#?é.file").into_file()?;
     let target: FilePath = folder.clone_append("copy.file").into_file()?;
 
     // The backend finds the file by its URL-encoded name. A wrong encoding names another file.
@@ -70,5 +70,59 @@ pub fn copy_and_move_between_backends(folder: &FolderPath) -> Result<(), Box<dyn
     assert_eq!(remote.read_as_string()?, "data");
 
     folder.delete_files()?;
+    Ok(())
+}
+
+/// Tests dropping a started multipart upload without closing it.
+pub fn aborted_multipart_upload(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
+    let file: FilePath = folder.clone_append("aborted.file").into_file()?;
+    let part: Vec<u8> = vec![b'a'; 6 * 1024 * 1024];
+
+    let mut write: WriteOp = file.write()?;
+    write.write_all(&part)?;
+    drop(write);
+    assert!(!file.exists()?);
+
+    folder.delete_files()?;
+    Ok(())
+}
+
+/// Tests listing and deleting across more than one S3 page (over 1000 keys).
+pub fn multi_page_listing(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
+    const COUNT: usize = 1005;
+    const WORKERS: usize = 32;
+
+    std::thread::scope(|scope| -> Result<(), Box<dyn Error>> {
+        let mut handles = Vec::with_capacity(WORKERS);
+        for worker in 0..WORKERS {
+            handles.push(scope.spawn(move || -> Result<(), String> {
+                for index in (worker..COUNT).step_by(WORKERS) {
+                    let name: String = format!("f-{index:04}.txt");
+                    folder
+                        .clone_append(name)
+                        .into_file()
+                        .map_err(|e| e.to_string())?
+                        .write_empty()
+                        .map_err(|e| e.to_string())?;
+                }
+                Ok(())
+            }));
+        }
+        for handle in handles {
+            handle.join().map_err(|_| "worker panicked")??;
+        }
+        Ok(())
+    })?;
+
+    let files: Vec<FilePath> = folder.list_files_as_vec()?;
+    assert_eq!(files.len(), COUNT);
+    assert_eq!(files[0].file_name(), "f-0000.txt");
+    assert_eq!(files[COUNT - 1].file_name(), "f-1004.txt");
+
+    let entries: usize = folder.list()?.count();
+    assert_eq!(entries, COUNT);
+
+    folder.delete_files()?;
+    assert!(folder.list_files_as_vec()?.is_empty());
     Ok(())
 }

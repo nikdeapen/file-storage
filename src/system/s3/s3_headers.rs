@@ -41,8 +41,14 @@ impl S3Headers {
     //! Conversion
 
     /// Converts the fields back to [Headers].
+    ///
+    /// # Note
+    /// - Custom metadata is added first so the object's own headers always take precedence.
     pub(in crate::system::s3) fn to_headers(&self) -> Headers {
         let mut headers: Headers = Headers::new();
+        for (name, value) in self.metadata.iter().flatten() {
+            headers.set_header(name.as_str(), value.as_str());
+        }
         let known: [(&str, &Option<String>); 5] = [
             ("Content-Type", &self.content_type),
             ("Cache-Control", &self.cache_control),
@@ -54,9 +60,6 @@ impl S3Headers {
             if let Some(value) = value {
                 headers.set_header(name, value.as_str());
             }
-        }
-        for (name, value) in self.metadata.iter().flatten() {
-            headers.set_header(name.as_str(), value.as_str());
         }
         headers
     }
@@ -122,5 +125,21 @@ mod tests {
         let s3: S3Headers = S3Headers::from(&Headers::new());
         assert!(s3.metadata.is_none());
         assert!(s3.to_headers().is_empty());
+    }
+
+    #[test]
+    fn custom_metadata_does_not_overwrite_known_headers() {
+        let mut metadata: std::collections::HashMap<String, String> =
+            std::collections::HashMap::default();
+        metadata.insert("content-type".to_string(), "application/evil".to_string());
+        metadata.insert("x-custom".to_string(), "ok".to_string());
+        let s3: S3Headers = S3Headers {
+            content_type: Some("text/plain".to_string()),
+            metadata: Some(metadata),
+            ..S3Headers::default()
+        };
+        let headers: Headers = s3.to_headers();
+        assert_eq!(headers.get("Content-Type"), Some("text/plain"));
+        assert_eq!(headers.get("x-custom"), Some("ok"));
     }
 }

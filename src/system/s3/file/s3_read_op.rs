@@ -90,3 +90,56 @@ impl Read for S3ReadOp {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::S3ReadOp;
+    use crate::{FileVersion, Headers};
+    use aws_sdk_s3::operation::get_object::GetObjectOutput;
+    use aws_sdk_s3::primitives::ByteStream;
+    use bytes::Bytes;
+    use std::io::Read;
+
+    #[test]
+    fn reads_chunks_and_exposes_metadata() {
+        let output: GetObjectOutput = GetObjectOutput::builder()
+            .body(ByteStream::from(Bytes::from_static(b"hello world")))
+            .content_length(11)
+            .content_type("text/plain")
+            .e_tag("\"v1\"")
+            .build();
+        let mut op: S3ReadOp = S3ReadOp::from(output);
+
+        assert_eq!(op.size(), Some(11));
+        assert_eq!(
+            op.headers(),
+            &Headers::new().with_header("Content-Type", "text/plain")
+        );
+        assert_eq!(op.version(), Some(&FileVersion::new("\"v1\"")));
+
+        // Reading into a zero-length buffer returns 0 without consuming data.
+        assert_eq!(op.read(&mut []).unwrap(), 0);
+
+        // Partial reads drain the buffered chunk without losing bytes.
+        let mut part: [u8; 5] = [0; 5];
+        assert_eq!(op.read(&mut part).unwrap(), 5);
+        assert_eq!(&part, b"hello");
+
+        let mut rest: String = String::default();
+        op.read_to_string(&mut rest).unwrap();
+        assert_eq!(rest, " world");
+        assert_eq!(op.read(&mut part).unwrap(), 0);
+    }
+
+    #[test]
+    fn reads_empty_body() {
+        let output: GetObjectOutput = GetObjectOutput::builder()
+            .body(ByteStream::from(Bytes::new()))
+            .content_length(0)
+            .build();
+        let mut op: S3ReadOp = S3ReadOp::from(output);
+        let mut buf: [u8; 4] = [0; 4];
+        assert_eq!(op.size(), Some(0));
+        assert_eq!(op.read(&mut buf).unwrap(), 0);
+    }
+}

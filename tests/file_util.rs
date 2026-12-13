@@ -198,6 +198,15 @@ fn read_range(file: &FilePath) -> Result<(), Box<dyn Error>> {
     let version: Option<FileVersion> = file.metadata()?.version().cloned();
     assert_eq!(file.read_range(7..)?.version(), version.as_ref());
 
+    // Ranges on an empty file read nothing and still keep the version when starting at 0.
+    file.overwrite_with_headers("", &Headers::new())?;
+    let empty_version: Option<FileVersion> = file.metadata()?.version().cloned();
+    let mut empty_read: ReadOp = file.read_range(0..5)?;
+    assert_eq!(empty_read.version(), empty_version.as_ref());
+    let mut result: String = String::default();
+    empty_read.read_to_string(&mut result)?;
+    assert!(result.is_empty());
+
     Ok(())
 }
 
@@ -249,6 +258,8 @@ fn read_by_version(file: &FilePath) -> Result<(), Box<dyn Error>> {
     assert_ne!(read.as_ref().and_then(ReadOp::version), Some(&version));
     assert_eq!(read_all(read)?, "Changed");
     assert!(file.read_range_if_unchanged(..3, &version)?.is_none());
+    // A range past the new file's end must still report the version mismatch.
+    assert!(file.read_range_if_unchanged(10..13, &version)?.is_none());
 
     Ok(())
 }
@@ -447,8 +458,14 @@ fn copy_to(file: &FilePath) -> Result<(), Box<dyn Error>> {
     let error: file_storage::Error = file.copy_to(&target).unwrap_err();
     assert_eq!(error.operation(), Operation::Copy);
     assert_eq!(error.reason(), Reason::FileNotFound);
+    let self_missing: file_storage::Error = file.copy_to(file).unwrap_err();
+    assert_eq!(self_missing.operation(), Operation::Copy);
+    assert_eq!(self_missing.reason(), Reason::FileNotFound);
 
     file.write_with_headers("data", &test_headers())?;
+    let self_exists: file_storage::Error = file.copy_to(file).unwrap_err();
+    assert_eq!(self_exists.operation(), Operation::Copy);
+    assert_eq!(self_exists.reason(), Reason::FileAlreadyExists);
     file.copy_to(&target)?;
     assert_eq!(file.read_as_string()?, "data");
     assert_eq!(target.read_as_string()?, "data");

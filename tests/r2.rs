@@ -87,6 +87,18 @@ fn copy_and_move_between_backends() -> Result<(), Box<dyn Error>> {
 
 #[test]
 #[ignore]
+fn aborted_multipart_upload() -> Result<(), Box<dyn Error>> {
+    cloud_util::aborted_multipart_upload(&test_folder("aborted-upload")?)
+}
+
+#[test]
+#[ignore]
+fn multi_page_listing() -> Result<(), Box<dyn Error>> {
+    cloud_util::multi_page_listing(&test_folder("multi-page")?)
+}
+
+#[test]
+#[ignore]
 fn folder() -> Result<(), Box<dyn Error>> {
     folder_util::test_folder(&test_folder("folder")?)
 }
