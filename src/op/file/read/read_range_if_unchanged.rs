@@ -4,7 +4,15 @@ use crate::{Backend, ByteRange, Error, FilePath, FileVersion, ReadOp};
 use std::ops::RangeBounds;
 
 impl FilePath {
-    //! Read Range If Unchanged
+    //! Read If Unchanged
+
+    /// Opens a read operation to the file, if it is still at the `version`.
+    ///
+    /// # Note
+    /// - This is `read_range_if_unchanged` over the whole file.
+    pub fn read_if_unchanged(&self, version: &FileVersion) -> Result<Option<ReadOp>, Error> {
+        self.read_range_if_unchanged(.., version)
+    }
 
     /// Opens a read operation to the bytes in the `range`, if the file is still at the `version`.
     ///
@@ -31,7 +39,7 @@ impl FilePath {
             #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => Ok(path
                 .read_range_if_unchanged(range, version)?
-                .map(ReadOp::new)),
+                .map(|op| ReadOp::new(self.clone(), op))),
         }
     }
 }

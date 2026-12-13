@@ -48,7 +48,14 @@ impl From<S3ListOp> for ListOpInner {
 
 impl Debug for ListOp {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ListOp").finish_non_exhaustive()
+        let folder = match &self.inner {
+            ListOpInner::Local(op) => op.root(),
+            #[cfg(any(feature = "r2", feature = "s3"))]
+            ListOpInner::S3(op) => op.root(),
+        };
+        f.debug_struct("ListOp")
+            .field("folder", folder)
+            .finish_non_exhaustive()
     }
 }
 

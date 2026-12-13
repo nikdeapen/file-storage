@@ -38,11 +38,11 @@ impl<'a> LocalPath<'a> {
         }
     }
 
-    /// See `FilePath::overwrite_with_headers`.
+    /// See `FilePath::overwrite`.
     ///
     /// # Note
     /// - A symlink at the path is followed. Its target is replaced.
-    pub(crate) fn overwrite(self, data: &[u8]) -> Result<(), Error> {
+    pub(crate) fn overwrite_op(self) -> Result<LocalWriteOp, Error> {
         let target: PathBuf = self.follow_symlinks()?;
         match std::fs::symlink_metadata(&target) {
             Ok(metadata) if metadata.is_file() => {}
@@ -51,7 +51,15 @@ impl<'a> LocalPath<'a> {
             Err(error) if is_not_found(&error) => {}
             Err(error) => return Err(self.write_error(error)),
         }
-        let mut op: LocalWriteOp = self.open_temp(target, true)?;
+        self.open_temp(target, true)
+    }
+
+    /// See `FilePath::overwrite_with_headers`.
+    ///
+    /// # Note
+    /// - A symlink at the path is followed. Its target is replaced.
+    pub(crate) fn overwrite(self, data: &[u8]) -> Result<(), Error> {
+        let mut op: LocalWriteOp = self.overwrite_op()?;
         op.write_all(data).map_err(|e| self.write_error(e))?;
         op.close().map_err(|e| self.write_error(e))
     }

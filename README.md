@@ -68,14 +68,16 @@ object or client needs to be created or managed.
 - `metadata`
 - `read`, `read_range`, `read_as_string`, `read_to_string`, `read_as_vec` and `read_to_vec`
 - `write`, `write_data`, `write_empty` and `write_with_headers`
-- `overwrite_with_headers` and `overwrite_with_headers_if_unchanged`
-- `read_if_changed` and `read_range_if_unchanged`
+- `overwrite`, `overwrite_data`, `overwrite_with_headers`, `overwrite_if_unchanged` and
+  `overwrite_with_headers_if_unchanged`
+- `read_if_changed`, `read_if_unchanged` and `read_range_if_unchanged`
 - `copy_to`, `move_to` and `move_to_non_atomic`
 - `delete`
 
-`FolderPath` supports `list`, `list_files` and `delete_files`. `list` lists the files and folders
-directly in the folder. The other two cover every file beneath it. On S3 a folder is only the shared
-start of some keys, so it exists while a key is under it.
+`FolderPath` supports `list`, `list_with_prefix`, `list_files`, `list_files_with_prefix` and
+`delete_files`. `list` lists the files and folders directly in the folder. The other two cover every
+file beneath it. On S3 a folder is only the shared start of some keys, so it exists while a key is
+under it.
 
 `list_files_with_prefix` lists only the files whose paths after the folder start with a prefix, such
 as `logs/2026-`. S3 filters the keys itself, so only the matching files are sent.

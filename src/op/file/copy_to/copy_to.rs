@@ -41,8 +41,8 @@ impl FilePath {
         if let Some(size) = read.size() {
             write.set_size_hint(size);
         }
-        if let Some(headers) = read.headers() {
-            write.set_headers(headers);
+        if !read.headers().is_empty() {
+            write.set_headers(read.headers());
         }
         let mut buffer: [u8; 8 * 1024] = [0; 8 * 1024];
         loop {

@@ -117,6 +117,11 @@ impl LocalListFilesOp {
             stack: vec![Folder { entries, real_path }],
         })
     }
+
+    /// Gets the folder being listed.
+    pub(crate) fn root(&self) -> &FolderPath {
+        &self.root
+    }
 }
 
 impl LocalListFilesOp {
