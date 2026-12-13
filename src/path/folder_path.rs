@@ -12,9 +12,10 @@ impl FolderPath {
 
     /// Creates the [FolderPath].
     ///
-    /// # Safety
+    /// # Contract
     /// - The `path` must be a folder path. See `StoragePath::is_folder`.
-    pub unsafe fn new(path: StoragePath) -> Self {
+    pub(crate) fn new(path: StoragePath) -> Self {
+        debug_assert!(path.is_folder());
         Self { path }
     }
 }
@@ -29,7 +30,7 @@ impl FolderPath {
     }
 
     /// Converts the folder path to a storage path.
-    pub fn to_path(self) -> StoragePath {
+    pub fn into_path(self) -> StoragePath {
         self.path
     }
 }

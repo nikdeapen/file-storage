@@ -9,7 +9,7 @@ impl StoragePath {
     /// - On a Windows path, `/` is appended as `\`.
     pub fn append_char(&mut self, c: char) {
         let c: char = Self::normal_char(c, self.file_separator());
-        unsafe { self.path_mut() }.push(c);
+        self.path_mut().push(c);
     }
 
     /// Appends the char.

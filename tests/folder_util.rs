@@ -12,7 +12,7 @@ const FILES: &[&str] = &["a", "b.txt", "b/a", "b/b", "b/c", "c"];
 /// Writes the test files to the `folder`.
 fn write_files(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
     for file in FILES {
-        folder.clone_append(file).to_file()?.write_empty()?;
+        folder.clone_append(file).into_file()?.write_empty()?;
     }
     Ok(())
 }
@@ -65,11 +65,11 @@ pub fn list(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
     write_files(folder)?;
     assert_eq!(list_names(folder)?, ["a", "b.txt", "b/", "c"]);
 
-    let sub: FolderPath = folder.clone_append("b/").to_folder()?;
+    let sub: FolderPath = folder.clone_append("b/").into_folder()?;
     assert_eq!(list_names(&sub)?, ["a", "b", "c"]);
 
     // A missing folder lists nothing.
-    let missing: FolderPath = folder.clone_append("missing/").to_folder()?;
+    let missing: FolderPath = folder.clone_append("missing/").into_folder()?;
     assert!(list_names(&missing)?.is_empty());
 
     folder.delete_files()?;
@@ -86,16 +86,16 @@ pub fn list_files(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
     assert_eq!(names(folder, &files), FILES);
 
     // A subfolder lists only the files beneath it. `b.txt` shares its prefix but is not in `b/`.
-    let sub: FolderPath = folder.clone_append("b/").to_folder()?;
+    let sub: FolderPath = folder.clone_append("b/").into_folder()?;
     let sub_files: Vec<FilePath> = sub.list_files_as_vec()?;
     assert_eq!(names(folder, &sub_files), ["b/a", "b/b", "b/c"]);
 
     // A missing folder lists nothing.
-    let missing: FolderPath = folder.clone_append("missing/").to_folder()?;
+    let missing: FolderPath = folder.clone_append("missing/").into_folder()?;
     assert!(missing.list_files_as_vec()?.is_empty());
 
     // Listing to a `Vec` appends and sorts only the listed files.
-    let marker: FilePath = folder.clone_append("z").to_file()?;
+    let marker: FilePath = folder.clone_append("z").into_file()?;
     let mut target: Vec<FilePath> = vec![marker.clone()];
     assert_eq!(folder.list_files_to_vec(&mut target)?, FILES.len());
     assert_eq!(target[0], marker);
@@ -142,14 +142,14 @@ pub fn delete_files(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
     // A missing folder has nothing to delete.
     folder
         .clone_append("missing/")
-        .to_folder()?
+        .into_folder()?
         .delete_files()?;
 
     write_files(folder)?;
     assert_eq!(folder.list_files_as_vec()?.len(), FILES.len());
 
     // A subfolder deletes only the files beneath it. `b.txt` shares its prefix but is not in `b/`.
-    folder.clone_append("b/").to_folder()?.delete_files()?;
+    folder.clone_append("b/").into_folder()?.delete_files()?;
     let files: Vec<FilePath> = folder.list_files_as_vec()?;
     assert_eq!(names(folder, &files), ["a", "b.txt", "c"]);
 

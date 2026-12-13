@@ -25,7 +25,7 @@ mod tests {
     fn file_derefs_to_storage_path() {
         let file: FilePath = StoragePath::parse("/folder/file.txt")
             .unwrap()
-            .to_file()
+            .into_file()
             .unwrap();
         let path: &StoragePath = &file;
         assert_eq!(path, file.path());
@@ -35,7 +35,10 @@ mod tests {
 
     #[test]
     fn folder_derefs_to_storage_path() {
-        let folder: FolderPath = StoragePath::parse("/folder/").unwrap().to_folder().unwrap();
+        let folder: FolderPath = StoragePath::parse("/folder/")
+            .unwrap()
+            .into_folder()
+            .unwrap();
         let path: &StoragePath = &folder;
         assert_eq!(path, folder.path());
         assert_eq!(folder.base_path(), "/");

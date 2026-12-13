@@ -121,6 +121,12 @@ impl Error {
     pub fn io_source(&self) -> Option<&io::Error> {
         self.source.as_ref()
     }
+
+    /// Replaces the operation of the error.
+    pub(crate) fn with_operation(mut self, operation: Operation) -> Self {
+        self.operation = operation;
+        self
+    }
 }
 
 impl From<Error> for io::Error {

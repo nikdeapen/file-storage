@@ -28,7 +28,7 @@ impl FilePath {
     /// # Note
     /// - The file is not created. See `StoragePath::temp`.
     pub fn temp() -> Result<Self, io::Error> {
-        StoragePath::temp()?.to_file().map_err(Into::into)
+        StoragePath::temp()?.into_file().map_err(Into::into)
     }
 }
 
@@ -54,7 +54,7 @@ mod tests {
         let first: FilePath = FilePath::temp().unwrap();
         let second: FilePath = FilePath::temp().unwrap();
         assert_ne!(first, second);
-        assert!(!Path::new(first.path().path()).exists());
+        assert!(!Path::new(first.as_str()).exists());
     }
 
     #[test]
@@ -63,6 +63,6 @@ mod tests {
         let path: &StoragePath = folder.path();
         let temp_dir: String = std::env::temp_dir().into_os_string().into_string().unwrap();
         assert!(path.is_folder());
-        assert!(path.path().starts_with(&temp_dir));
+        assert!(path.as_str().starts_with(&temp_dir));
     }
 }

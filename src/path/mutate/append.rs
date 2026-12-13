@@ -13,12 +13,12 @@ impl StoragePath {
     {
         let string: &str = string.as_ref();
         if self.file_separator() == '\\' {
-            unsafe { self.path_mut() }.reserve(string.len());
+            self.path_mut().reserve(string.len());
             for c in string.chars() {
                 self.append_char(c);
             }
         } else {
-            unsafe { self.path_mut() }.push_str(string);
+            self.path_mut().push_str(string);
         }
     }
 

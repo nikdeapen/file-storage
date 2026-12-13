@@ -11,7 +11,7 @@ impl FilePath {
     /// # Note
     /// - It succeeds if the file was deleted or did not exist.
     /// - On S3 a missing bucket is an error.
-    /// - An empty local folder at the path is deleted. A folder with anything in it is an error.
+    /// - A local folder at the path is not a file and is left untouched.
     /// - A local symlink is deleted itself, never its target.
     pub fn delete(&self) -> Result<(), Error> {
         match Backend::of(self.path(), Delete)? {
@@ -29,8 +29,7 @@ impl FilePath {
     ///
     /// # Note
     /// - It is `true` if the file existed and was deleted. It is `false` if it did not exist.
-    /// - An empty local folder at the path is deleted too. It returns `false`. No file was deleted.
-    /// - A local folder with anything in it is an error.
+    /// - A local folder at the path is not a file. It is left untouched and returns `false`.
     /// - A local symlink is deleted itself, never its target.
     pub fn delete_if_exists(&self) -> Result<bool, Error> {
         match Backend::of(self.path(), Delete)? {
@@ -46,7 +45,7 @@ mod tests {
     use crate::{Error, FilePath, Operation, Reason, StoragePath};
 
     fn file(path: &str) -> FilePath {
-        StoragePath::parse(path).unwrap().to_file().unwrap()
+        StoragePath::parse(path).unwrap().into_file().unwrap()
     }
 
     #[test]

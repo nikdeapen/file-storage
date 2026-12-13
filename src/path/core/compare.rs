@@ -4,7 +4,7 @@ use std::hash::{Hash, Hasher};
 
 impl Ord for StoragePath {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.path().cmp(other.path())
+        self.as_str().cmp(other.as_str())
     }
 }
 
@@ -18,12 +18,12 @@ impl Eq for StoragePath {}
 
 impl PartialEq for StoragePath {
     fn eq(&self, other: &Self) -> bool {
-        self.path().eq(other.path())
+        self.as_str().eq(other.as_str())
     }
 }
 
 impl Hash for StoragePath {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        self.path().hash(state)
+        self.as_str().hash(state)
     }
 }

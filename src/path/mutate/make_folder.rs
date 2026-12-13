@@ -15,7 +15,7 @@ impl StoragePath {
             self.clone_with_extra_capacity(self.file_separator().len_utf8())
                 .with_appended_char(self.file_separator())
         };
-        unsafe { FolderPath::new(path) }
+        FolderPath::new(path)
     }
 
     /// Makes the storage path a folder.
@@ -30,7 +30,7 @@ impl StoragePath {
             let separator: char = self.file_separator();
             self.with_appended_char(separator)
         };
-        unsafe { FolderPath::new(path) }
+        FolderPath::new(path)
     }
 }
 
@@ -39,7 +39,7 @@ impl FilePath {
 
     /// Makes the file a folder by appending a file separator.
     pub fn make_folder(self) -> FolderPath {
-        self.to_path().make_folder()
+        self.into_path().make_folder()
     }
 }
 
@@ -51,10 +51,10 @@ mod tests {
     fn make_folder() {
         let path: StoragePath = StoragePath::unix_root();
 
-        let path: StoragePath = path.make_folder().to_path();
+        let path: StoragePath = path.make_folder().into_path();
         assert_eq!(path.as_str(), "/");
 
-        let path: StoragePath = path.with_appended("folder.txt").make_folder().to_path();
+        let path: StoragePath = path.with_appended("folder.txt").make_folder().into_path();
         assert_eq!(path.as_str(), "/folder.txt/");
     }
 
@@ -88,7 +88,7 @@ mod tests {
     fn file_make_folder() {
         let file: FilePath = StoragePath::parse("/folder/file")
             .unwrap()
-            .to_file()
+            .into_file()
             .unwrap();
         assert_eq!(file.make_folder().as_str(), "/folder/file/");
     }

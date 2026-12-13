@@ -2,7 +2,7 @@ use crate::{FolderPath, StoragePath};
 
 impl From<FolderPath> for StoragePath {
     fn from(path: FolderPath) -> Self {
-        path.to_path()
+        path.into_path()
     }
 }
 
@@ -12,7 +12,10 @@ mod tests {
 
     #[test]
     fn from_folder() {
-        let folder: FolderPath = StoragePath::parse("/folder/").unwrap().to_folder().unwrap();
+        let folder: FolderPath = StoragePath::parse("/folder/")
+            .unwrap()
+            .into_folder()
+            .unwrap();
         let path: StoragePath = StoragePath::from(folder.clone());
         assert_eq!(&path, folder.path());
     }

@@ -36,7 +36,7 @@ fn test_folder(name: &str) -> Result<FolderPath, Box<dyn Error>> {
 #[ignore]
 fn file() -> Result<(), Box<dyn Error>> {
     let folder: FolderPath = test_folder("file")?;
-    let file: FilePath = folder.clone_append("test.file").to_file()?;
+    let file: FilePath = folder.clone_append("test.file").into_file()?;
 
     file_util::test_file(&file, false)?;
 
@@ -52,7 +52,7 @@ fn a_missing_bucket_is_an_error() -> Result<(), Box<dyn Error>> {
         "https://{}.r2.cloudflarestorage.com/file-storage-no-such-bucket/test.file",
         account
     );
-    let file: FilePath = StoragePath::parse(path)?.to_file()?;
+    let file: FilePath = StoragePath::parse(path)?.into_file()?;
 
     // A HEAD cannot tell a missing bucket from a missing file.
     assert!(!file.exists()?);

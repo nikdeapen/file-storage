@@ -6,7 +6,7 @@ use std::io::Write;
 
 /// Tests a write of a few parts.
 pub fn large_write(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
-    let file: FilePath = folder.clone_append("large.file").to_file()?;
+    let file: FilePath = folder.clone_append("large.file").into_file()?;
 
     // This spans three parts. The prime period shows a part that is missing or out of order.
     let data: Vec<u8> = (0..11 * 1024 * 1024).map(|i| (i % 251) as u8).collect();
@@ -21,7 +21,7 @@ pub fn large_write(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
 
 /// Tests a write of a few parts with a size hint.
 pub fn large_write_with_size_hint(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
-    let file: FilePath = folder.clone_append("large.file").to_file()?;
+    let file: FilePath = folder.clone_append("large.file").into_file()?;
 
     // The hint makes parts of 6 MiB, so this spans three parts of 6, 6 and 1 MiB.
     let data: Vec<u8> = (0..13 * 1024 * 1024).map(|i| (i % 251) as u8).collect();
@@ -36,8 +36,8 @@ pub fn large_write_with_size_hint(folder: &FolderPath) -> Result<(), Box<dyn Err
 
 /// Tests a copy within the backend of a file with a name that needs encoding.
 pub fn copy_encodes_the_name(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
-    let file: FilePath = folder.clone_append("a b+c%d?é.file").to_file()?;
-    let target: FilePath = folder.clone_append("copy.file").to_file()?;
+    let file: FilePath = folder.clone_append("a b+c%d?é.file").into_file()?;
+    let target: FilePath = folder.clone_append("copy.file").into_file()?;
 
     // The backend finds the file by its URL-encoded name. A wrong encoding names another file.
     file.write_data("data")?;
@@ -51,7 +51,7 @@ pub fn copy_encodes_the_name(folder: &FolderPath) -> Result<(), Box<dyn Error>> 
 /// Tests a copy and a move between the backend and the local file system.
 pub fn copy_and_move_between_backends(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
     let local: FilePath = FilePath::temp()?;
-    let remote: FilePath = folder.clone_append("remote.file").to_file()?;
+    let remote: FilePath = folder.clone_append("remote.file").into_file()?;
 
     local.write_data("data")?;
     local.copy_to(&remote)?;

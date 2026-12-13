@@ -103,7 +103,7 @@ impl LocalListFilesOp {
     /// # Note
     /// - Only the files that start with the `prefix` after the `root` are listed.
     pub(crate) fn new(root: FolderPath, sorted: bool, prefix: &str) -> Result<Self, Error> {
-        let entries: Vec<DirEntry> = Self::read_dir(&root, root.path().path(), sorted, ListFiles)?;
+        let entries: Vec<DirEntry> = Self::read_dir(&root, root.as_str(), sorted, ListFiles)?;
         let real_path: PathBuf = match std::fs::canonicalize(root.as_str()) {
             Ok(real_path) => real_path,
             Err(e) if is_not_found(&e) => PathBuf::default(),
@@ -216,7 +216,7 @@ impl LocalListFilesOp {
             )
         })?;
         let file_path: StoragePath = root.clone_append(relative);
-        file_path.to_file().map_err(|error| {
+        file_path.into_file().map_err(|error| {
             Error::from_message(
                 root.clone(),
                 ListFiles,

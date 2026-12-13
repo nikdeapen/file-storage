@@ -1,15 +1,15 @@
 use crate::{Error, FolderPath, Operation, Reason, StoragePath};
 
 impl StoragePath {
-    //! To Folder
+    //! Into Folder
 
     /// Converts the path to a folder path.
     ///
     /// # Errors
     /// - Fails with `InvalidPath` if the path is a file.
-    pub fn to_folder(self) -> Result<FolderPath, Error> {
+    pub fn into_folder(self) -> Result<FolderPath, Error> {
         if self.is_folder() {
-            Ok(unsafe { FolderPath::new(self) })
+            Ok(FolderPath::new(self))
         } else {
             Err(Error::new(
                 self,
@@ -24,7 +24,7 @@ impl StoragePath {
     /// # Errors
     /// - Fails with `InvalidPath` if the path is a file.
     pub fn clone_to_folder(&self) -> Result<FolderPath, Error> {
-        self.clone().to_folder()
+        self.clone().into_folder()
     }
 }
 
@@ -33,18 +33,18 @@ mod tests {
     use crate::{Error, FolderPath, Operation, Reason, StoragePath};
 
     #[test]
-    fn to_folder() {
+    fn into_folder() {
         for path in ["/folder/", "/", "C:\\folder\\", "C:\\"] {
-            let folder: FolderPath = StoragePath::parse(path).unwrap().to_folder().unwrap();
+            let folder: FolderPath = StoragePath::parse(path).unwrap().into_folder().unwrap();
             assert_eq!(folder.as_str(), path);
         }
     }
 
     #[test]
-    fn to_folder_file_is_err() {
+    fn into_folder_file_is_err() {
         for path in ["/file.txt", "C:\\folder\\file.txt"] {
             let path: StoragePath = StoragePath::parse(path).unwrap();
-            let error: Error = path.clone().to_folder().unwrap_err();
+            let error: Error = path.clone().into_folder().unwrap_err();
             assert_eq!(error.path(), &path);
             assert_eq!(error.operation(), Operation::ConvertPath);
             assert_eq!(error.reason(), Reason::InvalidPath);

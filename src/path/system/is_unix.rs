@@ -6,7 +6,7 @@ impl StoragePath {
     /// Checks if the path is a Unix path.
     #[must_use]
     pub fn is_unix_path(&self) -> bool {
-        Self::is_unix_path_str(self.path())
+        Self::is_unix_path_str(self.as_str())
     }
 
     /// Checks if the `path` is a Unix path.

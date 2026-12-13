@@ -23,8 +23,7 @@ impl LocalListOp {
 
     /// Creates the [LocalListOp].
     pub(crate) fn new(root: FolderPath) -> Result<Self, Error> {
-        let entries: Vec<DirEntry> =
-            LocalListFilesOp::read_dir(&root, root.path().path(), true, List)?;
+        let entries: Vec<DirEntry> = LocalListFilesOp::read_dir(&root, root.as_str(), true, List)?;
         Ok(Self { root, entries })
     }
 }
@@ -60,7 +59,7 @@ impl LocalListOp {
         if is_folder {
             return Ok(FolderEntry::Folder(path.make_folder()));
         }
-        let file: FilePath = path.to_file().map_err(|error| {
+        let file: FilePath = path.into_file().map_err(|error| {
             Error::from_message(
                 self.root.clone(),
                 List,

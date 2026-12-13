@@ -30,7 +30,7 @@ impl StoragePath {
         let s: &str = path.as_ref();
 
         if Self::is_unix_path_str(s) {
-            return Ok(unsafe { Self::new(path, 1, '/') });
+            return Ok(Self::new(path, 1, '/'));
         } else if Self::is_windows_path_str(s) {
             return Self::parse_windows(s);
         }
@@ -54,7 +54,7 @@ impl StoragePath {
         if path.len() < base_len {
             path.push('\\');
         }
-        Ok(unsafe { Self::new(path, base_len, '\\') })
+        Ok(Self::new(path, base_len, '\\'))
     }
 
     /// Gets the base length of a Windows path.
@@ -124,7 +124,7 @@ impl StoragePath {
             path.push('/');
         }
         let base_len: usize = S3Path::base_len(&path).ok_or_else(|| Error::invalid_path(&path))?;
-        Ok(unsafe { Self::new(path, base_len, '/') })
+        Ok(Self::new(path, base_len, '/'))
     }
 }
 
@@ -146,7 +146,7 @@ mod tests {
     #[test]
     fn parse_unix_keeps_backslashes() {
         let path: StoragePath = StoragePath::parse("/a\\b").unwrap();
-        assert_eq!(path.path(), "/a\\b");
+        assert_eq!(path.as_str(), "/a\\b");
         assert_eq!(path.relative_path(), "a\\b");
         assert!(path.is_file());
     }
@@ -154,7 +154,7 @@ mod tests {
     #[test]
     fn parse_drive_letter() {
         let path: StoragePath = StoragePath::parse("C:\\folder\\file.txt").unwrap();
-        assert_eq!(path.path(), "C:\\folder\\file.txt");
+        assert_eq!(path.as_str(), "C:\\folder\\file.txt");
         assert_eq!(path.base_path(), "C:\\");
         assert_eq!(path.relative_path(), "folder\\file.txt");
         assert_eq!(path.file_separator(), '\\');
@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn parse_drive_letter_normalizes_separators() {
         let path: StoragePath = StoragePath::parse("C:/folder/file.txt").unwrap();
-        assert_eq!(path.path(), "C:\\folder\\file.txt");
+        assert_eq!(path.as_str(), "C:\\folder\\file.txt");
         assert_eq!(path.base_path(), "C:\\");
         assert_eq!(path.file_separator(), '\\');
     }
@@ -172,7 +172,7 @@ mod tests {
     #[test]
     fn parse_drive_letter_mixed_separators() {
         let path: StoragePath = StoragePath::parse("C:\\folder/file.txt").unwrap();
-        assert_eq!(path.path(), "C:\\folder\\file.txt");
+        assert_eq!(path.as_str(), "C:\\folder\\file.txt");
     }
 
     #[test]
@@ -217,13 +217,13 @@ mod tests {
     #[test]
     fn parse_unc_share_without_separator() {
         let path: StoragePath = StoragePath::parse("\\\\server\\share").unwrap();
-        assert_eq!(path.path(), "\\\\server\\share\\");
+        assert_eq!(path.as_str(), "\\\\server\\share\\");
         assert_eq!(path.base_path(), "\\\\server\\share\\");
         assert_eq!(path.relative_path(), "");
         assert!(path.is_folder());
 
         let file: StoragePath = path.with_appended("file.txt");
-        assert_eq!(file.path(), "\\\\server\\share\\file.txt");
+        assert_eq!(file.as_str(), "\\\\server\\share\\file.txt");
         assert_eq!(file.relative_path(), "file.txt");
     }
 
@@ -234,6 +234,7 @@ mod tests {
             "\\\\server\\",
             "\\\\server\\\\file.txt",
             "\\\\/share\\file.txt",
+            "\\\\\\share\\file.txt",
         ] {
             let error: io::Error = StoragePath::parse(path).unwrap_err();
             assert_eq!(error.kind(), ErrorKind::InvalidInput, "{path}");
@@ -284,7 +285,7 @@ mod tests {
         ];
         for (input, (path, base_path)) in test_cases {
             let result: StoragePath = StoragePath::parse(input).unwrap();
-            assert_eq!(result.path(), path, "{input}");
+            assert_eq!(result.as_str(), path, "{input}");
             assert_eq!(result.base_path(), base_path, "{input}");
             assert_eq!(result.file_separator(), '\\', "{input}");
         }
@@ -375,6 +376,11 @@ mod tests {
             "https://.r2.cloudflarestorage.com/bucket/",
             "https://account.eu.x.r2.cloudflarestorage.com/bucket/",
             "http://account.r2.cloudflarestorage.com/bucket/",
+            "https://account.r2.cloudflarestorage.com:443/bucket/",
+            "https://account.r2.cloudflarestorage.com?x",
+            "https://account.r2.cloudflarestorage.com/ab/",
+            "https://account.r2.cloudflarestorage.com/-bucket/",
+            "https://account.r2.cloudflarestorage.com/bucket-/",
         ] {
             let error: io::Error = StoragePath::parse(path).unwrap_err();
             assert_eq!(error.kind(), ErrorKind::InvalidInput, "{path}");
@@ -422,6 +428,11 @@ mod tests {
             "https://bucket.s3.amazonaws.com/",
             "https://s3.us-east-1.amazonaws.com/bucket/",
             "http://bucket.s3.us-east-1.amazonaws.com/",
+            "https://bucket.s3.us-east-1.amazonaws.com:443/",
+            "https://bucket.s3.us-east-1.amazonaws.com?x",
+            "https://ab.s3.us-east-1.amazonaws.com/",
+            "https://-bucket.s3.us-east-1.amazonaws.com/",
+            "https://bucket-.s3.us-east-1.amazonaws.com/",
         ] {
             let error: io::Error = StoragePath::parse(path).unwrap_err();
             assert_eq!(error.kind(), ErrorKind::InvalidInput, "{path}");

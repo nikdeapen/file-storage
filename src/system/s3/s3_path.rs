@@ -49,7 +49,10 @@ impl<'a> S3Path<'a> {
             Some(("http" | "https", rest)) => rest,
             _ => return false,
         };
-        let host: &str = rest.split_once('/').map_or(rest, |(host, _)| host);
+        let authority: &str = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+        let host: &str = authority
+            .split_once(':')
+            .map_or(authority, |(host, _)| host);
         Self::is_s3_host(host)
     }
 
@@ -148,13 +151,16 @@ impl<'a> S3Path<'a> {
     /// Checks if the `name` can be a bucket name or an AWS region.
     ///
     /// # Note
-    /// - It holds only lowercase letters, digits and hyphens. They are safe in the host.
+    /// - It holds 3 to 63 lowercase letters, digits and hyphens.
+    /// - It must start and end with a letter or digit.
     /// - AWS allows dots in some bucket names, but they break the bucket's TLS certificate.
     fn is_name(name: &str) -> bool {
-        !name.is_empty()
-            && name
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        let bytes: &[u8] = name.as_bytes();
+        let is_alnum = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+        (3..=63).contains(&bytes.len())
+            && is_alnum(bytes[0])
+            && is_alnum(bytes[bytes.len() - 1])
+            && bytes.iter().all(|&b| is_alnum(b) || b == b'-')
     }
 }
 
@@ -166,7 +172,7 @@ impl<'a> S3Path<'a> {
     /// # Note
     /// - It is `None` if the `path` is not a valid S3 path.
     pub(crate) fn new(path: &'a StoragePath) -> Option<Self> {
-        Self::parse_parts(path.path()).map(|(service, bucket, key)| Self {
+        Self::parse_parts(path.as_str()).map(|(service, bucket, key)| Self {
             path,
             service,
             bucket,
@@ -239,8 +245,8 @@ mod tests {
                 ("eu-west-2", "bucket", ""),
             ),
             (
-                "https://s3.s3.us-east-1.amazonaws.com/file.txt",
-                ("us-east-1", "s3", "file.txt"),
+                "https://s3a.s3.us-east-1.amazonaws.com/file.txt",
+                ("us-east-1", "s3a", "file.txt"),
             ),
         ];
         for (path, (region, bucket, key)) in test_cases {
@@ -252,7 +258,11 @@ mod tests {
     #[test]
     #[cfg(feature = "r2")]
     fn parse_parts_not_r2() {
-        let paths: [&str; 12] = [
+        let long_bucket: String = format!(
+            "https://account.r2.cloudflarestorage.com/{}/",
+            "a".repeat(64)
+        );
+        let paths: [&str; 16] = [
             // The bucket must end with a slash.
             "https://account.r2.cloudflarestorage.com/bucket",
             "https://account.example.com/bucket/",
@@ -269,6 +279,10 @@ mod tests {
             // The bucket must be a valid bucket name.
             "https://account.r2.cloudflarestorage.com/Bucket/",
             "https://account.r2.cloudflarestorage.com//",
+            "https://account.r2.cloudflarestorage.com/ab/",
+            "https://account.r2.cloudflarestorage.com/-bucket/",
+            "https://account.r2.cloudflarestorage.com/bucket-/",
+            &long_bucket,
         ];
         for path in paths {
             assert_eq!(S3Path::parse_parts(path), None, "{path}");
@@ -278,7 +292,8 @@ mod tests {
     #[test]
     #[cfg(feature = "s3")]
     fn parse_parts_not_aws() {
-        let paths: [&str; 11] = [
+        let long_bucket: String = format!("https://{}.s3.us-east-1.amazonaws.com/", "a".repeat(64));
+        let paths: [&str; 15] = [
             // The host must end with a slash.
             "https://bucket.s3.us-east-1.amazonaws.com",
             "http://bucket.s3.us-east-1.amazonaws.com/",
@@ -292,6 +307,10 @@ mod tests {
             "https://.s3.us-east-1.amazonaws.com/",
             "https://bucket.s3..amazonaws.com/",
             "https://bucket.s3.dualstack.us-east-1.amazonaws.com/",
+            "https://ab.s3.us-east-1.amazonaws.com/",
+            "https://-bucket.s3.us-east-1.amazonaws.com/",
+            "https://bucket-.s3.us-east-1.amazonaws.com/",
+            &long_bucket,
             // The bucket must not name another host.
             "https://evil/x.s3.us-east-1.amazonaws.com/",
         ];
@@ -311,6 +330,8 @@ mod tests {
             "http://account.r2.cloudflarestorage.com/bucket/",
             "https://.r2.cloudflarestorage.com/bucket/",
             "https://account.r2.cloudflarestorage.com/Bucket/",
+            "https://account.r2.cloudflarestorage.com:443/bucket/",
+            "https://account.r2.cloudflarestorage.com?x",
         ] {
             assert!(S3Path::is_s3_url(path), "{path}");
         }
@@ -332,6 +353,8 @@ mod tests {
             "https://bucket.s3.amazonaws.com/",
             "https://s3.us-east-1.amazonaws.com/bucket/",
             "https://Bucket.s3.us-east-1.amazonaws.com/",
+            "https://bucket.s3.us-east-1.amazonaws.com:443/",
+            "https://bucket.s3.us-east-1.amazonaws.com?x",
         ] {
             assert!(S3Path::is_s3_url(path), "{path}");
         }

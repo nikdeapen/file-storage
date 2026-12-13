@@ -38,7 +38,7 @@ mod tests {
         } else {
             "C:\\folder\\"
         };
-        let folder: FolderPath = StoragePath::parse(path).unwrap().to_folder().unwrap();
+        let folder: FolderPath = StoragePath::parse(path).unwrap().into_folder().unwrap();
         let error: Error = folder.delete_files().unwrap_err();
         assert_eq!(error.operation(), Operation::DeleteFiles);
         assert_eq!(error.reason(), Reason::UnknownFileSystem);

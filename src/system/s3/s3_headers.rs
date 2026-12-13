@@ -52,11 +52,11 @@ impl S3Headers {
         ];
         for (name, value) in known {
             if let Some(value) = value {
-                headers.add_header(name, value.as_str());
+                headers.set_header(name, value.as_str());
             }
         }
         for (name, value) in self.metadata.iter().flatten() {
-            headers.add_header(name.as_str(), value.as_str());
+            headers.set_header(name.as_str(), value.as_str());
         }
         headers
     }
