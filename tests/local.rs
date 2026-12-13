@@ -327,4 +327,107 @@ mod tests {
         assert!(!Path::new(folder.clone_append("b").as_str()).exists());
         remove(&folder)
     }
+
+    #[test]
+    fn read_range_past_i64_max_is_empty() -> Result<(), Box<dyn Error>> {
+        use std::io::Read;
+
+        let file: FilePath = FilePath::temp()?;
+        file.write_data("hello")?;
+
+        let mut buf: Vec<u8> = Vec::default();
+        let mut read = file.read_range((i64::MAX as u64 + 1)..)?;
+        read.read_to_end(&mut buf)?;
+        assert!(buf.is_empty());
+
+        let mut read = file.read_range(u64::MAX..u64::MAX)?;
+        read.read_to_end(&mut buf)?;
+        assert!(buf.is_empty());
+
+        file.delete()?;
+        Ok(())
+    }
+
+    #[test]
+    fn move_to_rejects_folder_target() -> Result<(), Box<dyn Error>> {
+        let folder: FolderPath = FolderPath::temp()?;
+        let source: FilePath = folder.clone_append("source").into_file()?;
+        let nested: FilePath = folder.clone_append("target/child").into_file()?;
+        source.write_data("data")?;
+        nested.write_empty()?;
+
+        let target: FilePath = folder.clone_append("target").into_file()?;
+        let error: file_storage::Error = source.move_to(&target).unwrap_err();
+        assert_eq!(error.reason(), Reason::Other);
+        assert!(source.exists()?);
+
+        remove(&folder)
+    }
+
+    #[test]
+    fn folder_ops_under_a_file_are_empty() -> Result<(), Box<dyn Error>> {
+        let file: FilePath = FilePath::temp()?;
+        file.write_empty()?;
+        let as_folder: FolderPath = file.clone().make_folder();
+
+        assert!(as_folder.list()?.next().is_none());
+        assert!(as_folder.list_files_as_vec()?.is_empty());
+        as_folder.delete_files()?;
+
+        file.delete()?;
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn writes_reject_a_socket() -> Result<(), Box<dyn Error>> {
+        let folder: FolderPath = FolderPath::temp()?;
+        std::fs::create_dir_all(folder.as_str())?;
+        let socket: FilePath = folder.clone_append("socket").into_file()?;
+        let listener: std::os::unix::net::UnixListener =
+            std::os::unix::net::UnixListener::bind(socket.as_str())?;
+
+        assert!(socket.write_if_not_exists().is_err());
+        assert_eq!(socket.write_empty().unwrap_err().reason(), Reason::Other);
+        assert_eq!(
+            socket
+                .overwrite_with_headers("x", &Headers::new())
+                .unwrap_err()
+                .reason(),
+            Reason::Other
+        );
+        assert!(!std::fs::symlink_metadata(socket.as_str())?.is_file());
+
+        drop(listener);
+        remove(&folder)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn list_files_skips_ancestor_loop_and_unrelated_eloop() -> Result<(), Box<dyn Error>> {
+        use std::os::unix::fs::symlink;
+
+        let outer: FolderPath = FolderPath::temp()?;
+        let root: FolderPath = outer.clone_append("sub/root/").into_folder()?;
+        let file: FilePath = root.clone_append("logs/a.txt").into_file()?;
+        file.write_empty()?;
+
+        // A symlink to an ancestor must not re-enter `root` and list `logs/a.txt` twice.
+        symlink(
+            outer.as_str().trim_end_matches('/'),
+            root.clone_append("up").as_str(),
+        )?;
+        let listed: Vec<FilePath> = root.list_files_as_vec()?;
+        assert_eq!(listed, std::slice::from_ref(&file));
+
+        // A self-loop symlink outside the prefix must not fail a prefixed listing.
+        let bad: StoragePath = root.clone_append("bad");
+        symlink(bad.as_str(), bad.as_str())?;
+        let prefixed: Vec<FilePath> = root
+            .list_files_with_prefix("logs/")?
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(prefixed, [file]);
+
+        remove(&outer)
+    }
 }

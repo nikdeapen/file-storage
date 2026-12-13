@@ -15,7 +15,7 @@ use std::io;
 /// # Local File Systems
 /// - The data goes to a hidden temp file in the same folder until `close`.
 /// - Listing the folder shows the temp file.
-/// - A crash can leave the temp file behind. It is named `.file-storage-{pid}-{n}.tmp`.
+/// - A crash can leave the temp file behind. It is named `.file-storage-{uuid}.tmp`.
 /// - Creating a file needs hard links. File systems without them, such as FAT, fail at `close`.
 /// - On Unix `close` syncs the file's folders after moving it into place.
 /// - If that sync fails, the file is in place but `close` still returns the error.

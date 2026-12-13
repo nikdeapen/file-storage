@@ -11,7 +11,7 @@ use std::path::PathBuf;
 /// - A replacing write renames the temp file over the target.
 /// - Dropping the operation without calling `close` deletes the temp file. A crash can leave it.
 pub(crate) struct LocalWriteOp {
-    file: File,
+    file: Option<File>,
     temp: PathBuf,
     target: PathBuf,
 
@@ -37,7 +37,7 @@ impl LocalWriteOp {
         folders: Vec<PathBuf>,
     ) -> Self {
         Self {
-            file,
+            file: Some(file),
             temp,
             target,
             replace,
@@ -59,7 +59,10 @@ impl LocalWriteOp {
     /// - Windows cannot open a folder as a file. Its folders are not synced.
     /// - If syncing a folder fails, the file is already in place. The error is still returned.
     pub(crate) fn close(mut self) -> Result<(), io::Error> {
-        self.file.sync_all()?;
+        if let Some(file) = self.file.take() {
+            file.sync_all()?;
+            drop(file);
+        }
         self.publish()?;
         self.published = true;
         if cfg!(unix) {
@@ -87,17 +90,26 @@ impl LocalWriteOp {
 
 impl Write for LocalWriteOp {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        self.file.write(buffer)
+        let file: &mut File = self
+            .file
+            .as_mut()
+            .ok_or_else(|| io::Error::other("the write operation is already closed"))?;
+        file.write(buffer)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.file.flush()
+        let file: &mut File = self
+            .file
+            .as_mut()
+            .ok_or_else(|| io::Error::other("the write operation is already closed"))?;
+        file.flush()
     }
 }
 
 impl Drop for LocalWriteOp {
-    /// Deletes the temp file unless `close` moved it to the target.
+    /// Closes the temp file and deletes it unless `close` moved it to the target.
     fn drop(&mut self) {
+        self.file.take();
         if !self.published {
             let _ignored = std::fs::remove_file(&self.temp);
         }

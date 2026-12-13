@@ -18,6 +18,9 @@ impl<'a> LocalPath<'a> {
         let Some(mut file) = self.open()? else {
             return Ok(None);
         };
+        if range.len() == Some(0) || range.start() > i64::MAX as u64 {
+            return Ok(Some(LocalReadOp::empty(file)));
+        }
         if range.start() > 0 {
             file.seek(SeekFrom::Start(range.start()))
                 .map_err(|e| Error::from_source(self.path.clone(), Operation::Read, e))?;
