@@ -16,7 +16,7 @@ impl FilePath {
     /// # Note
     /// - The range stops at the end of the file, like in `read_range`.
     /// - Local files have no versions. It fails with `UnsupportedOperation`.
-    #[cfg_attr(not(feature = "s3-api"), allow(unused_variables))]
+    #[cfg_attr(not(any(feature = "r2", feature = "s3")), allow(unused_variables))]
     pub fn read_range_if_unchanged<R>(
         &self,
         range: R,
@@ -28,7 +28,7 @@ impl FilePath {
         let range: ByteRange = ByteRange::from_bounds(&range);
         match Backend::of(self.path(), Read)? {
             Backend::Local(_) => Err(Error::new(self.clone(), Read, UnsupportedOperation)),
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => Ok(path
                 .read_range_if_unchanged(range, version)?
                 .map(ReadOp::new)),

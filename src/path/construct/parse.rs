@@ -1,4 +1,4 @@
-#[cfg(feature = "s3-api")]
+#[cfg(any(feature = "r2", feature = "s3"))]
 use crate::S3Path;
 use crate::{Error, StoragePath};
 use std::io;
@@ -35,7 +35,7 @@ impl StoragePath {
             return Self::parse_windows(s);
         }
 
-        #[cfg(feature = "s3-api")]
+        #[cfg(any(feature = "r2", feature = "s3"))]
         if S3Path::is_s3_url(s) {
             return Self::parse_s3(path.into());
         }
@@ -118,7 +118,7 @@ impl StoragePath {
     ///
     /// # Note
     /// - A bucket URL without its last `/` gets one. It is the bucket's root folder.
-    #[cfg(feature = "s3-api")]
+    #[cfg(any(feature = "r2", feature = "s3"))]
     fn parse_s3(mut path: String) -> Result<Self, io::Error> {
         if S3Path::base_len(&path).is_none() && S3Path::base_len(&format!("{path}/")).is_some() {
             path.push('/');

@@ -1,4 +1,4 @@
-#[cfg(feature = "s3-api")]
+#[cfg(any(feature = "r2", feature = "s3"))]
 use crate::S3ReadOp;
 use crate::{FileVersion, Headers, LocalReadOp};
 use std::fmt::{Debug, Formatter};
@@ -15,7 +15,7 @@ pub(in crate::op) enum ReadOpInner {
     Local(LocalReadOp),
 
     /// An S3 API read operation, such as on Cloudflare R2 or AWS S3.
-    #[cfg(feature = "s3-api")]
+    #[cfg(any(feature = "r2", feature = "s3"))]
     S3(Box<S3ReadOp>),
 }
 
@@ -37,7 +37,7 @@ impl From<LocalReadOp> for ReadOpInner {
     }
 }
 
-#[cfg(feature = "s3-api")]
+#[cfg(any(feature = "r2", feature = "s3"))]
 impl From<S3ReadOp> for ReadOpInner {
     fn from(op: S3ReadOp) -> Self {
         Self::S3(Box::new(op))
@@ -64,7 +64,7 @@ impl ReadOp {
     pub fn version(&self) -> Option<&FileVersion> {
         match &self.inner {
             ReadOpInner::Local(_) => None,
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             ReadOpInner::S3(op) => op.version(),
         }
     }
@@ -77,7 +77,7 @@ impl ReadOp {
     pub(crate) fn headers(&self) -> Option<&Headers> {
         match &self.inner {
             ReadOpInner::Local(_) => None,
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             ReadOpInner::S3(op) => Some(op.headers()),
         }
     }
@@ -90,7 +90,7 @@ impl ReadOp {
     pub(crate) fn size(&self) -> Option<u64> {
         match &self.inner {
             ReadOpInner::Local(op) => op.size(),
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             ReadOpInner::S3(op) => op.size(),
         }
     }
@@ -100,7 +100,7 @@ impl Read for ReadOp {
     fn read(&mut self, target: &mut [u8]) -> std::io::Result<usize> {
         match &mut self.inner {
             ReadOpInner::Local(op) => op.read(target),
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             ReadOpInner::S3(op) => op.read(target),
         }
     }

@@ -34,7 +34,7 @@ impl FolderPath {
         let prefix: &str = prefix.as_ref();
         match Backend::of(self.path(), ListFiles)? {
             Backend::Local(path) => path.list_files(prefix).map(ListFilesOp::new),
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.list_files(prefix).map(ListFilesOp::new),
         }
     }
@@ -46,7 +46,7 @@ impl FolderPath {
     pub fn list_files_unsorted(&self) -> Result<ListFilesOp, Error> {
         match Backend::of(self.path(), ListFiles)? {
             Backend::Local(path) => path.list_files_unsorted().map(ListFilesOp::new),
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.list_files("").map(ListFilesOp::new),
         }
     }

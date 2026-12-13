@@ -1,5 +1,5 @@
 use crate::LocalListOp;
-#[cfg(feature = "s3-api")]
+#[cfg(any(feature = "r2", feature = "s3"))]
 use crate::S3ListOp;
 use crate::{Error, FolderEntry};
 use std::fmt::{Debug, Formatter};
@@ -15,7 +15,7 @@ pub(in crate::op) enum ListOpInner {
     Local(LocalListOp),
 
     /// An S3 API list operation, such as on Cloudflare R2 or AWS S3.
-    #[cfg(feature = "s3-api")]
+    #[cfg(any(feature = "r2", feature = "s3"))]
     S3(S3ListOp),
 }
 
@@ -37,7 +37,7 @@ impl From<LocalListOp> for ListOpInner {
     }
 }
 
-#[cfg(feature = "s3-api")]
+#[cfg(any(feature = "r2", feature = "s3"))]
 impl From<S3ListOp> for ListOpInner {
     fn from(op: S3ListOp) -> Self {
         Self::S3(op)
@@ -56,7 +56,7 @@ impl Iterator for ListOp {
     fn next(&mut self) -> Option<Self::Item> {
         match &mut self.inner {
             ListOpInner::Local(op) => op.next(),
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             ListOpInner::S3(op) => op.next(),
         }
     }

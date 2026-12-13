@@ -1,4 +1,4 @@
-#[cfg(feature = "s3-api")]
+#[cfg(any(feature = "r2", feature = "s3"))]
 use crate::S3Path;
 use crate::{Error, FilePath, Operation, ReadOp, WriteOp};
 
@@ -18,7 +18,7 @@ impl FilePath {
     /// - Any other copy streams the data through this process.
     /// - S3 headers are copied. A local copy is a new file with default permissions.
     pub fn copy_to(&self, target: &FilePath) -> Result<(), Error> {
-        #[cfg(feature = "s3-api")]
+        #[cfg(any(feature = "r2", feature = "s3"))]
         if let (Some(path), Some(target)) = (S3Path::new(self.path()), S3Path::new(target.path())) {
             if path.copy_to(target)? {
                 return Ok(());

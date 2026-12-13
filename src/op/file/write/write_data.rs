@@ -30,7 +30,7 @@ impl FilePath {
     {
         match Backend::of(self.path(), Write)? {
             Backend::Local(path) => path.write_data_if_not_exists(data.as_ref()),
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.write_data_if_not_exists(data),
         }
     }

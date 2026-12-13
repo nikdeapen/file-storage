@@ -32,7 +32,7 @@ impl FilePath {
     /// - Backends with object metadata, such as S3, apply the headers. See `Headers`.
     /// - The local file system ignores the headers.
     /// - A local folder at the path is an error.
-    #[cfg_attr(not(feature = "s3-api"), allow(unused_variables))]
+    #[cfg_attr(not(any(feature = "r2", feature = "s3")), allow(unused_variables))]
     pub fn write_with_headers_if_not_exists<D>(
         &self,
         data: D,
@@ -43,7 +43,7 @@ impl FilePath {
     {
         match Backend::of(self.path(), Write)? {
             Backend::Local(path) => path.write_data_if_not_exists(data.as_ref()),
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.write_with_headers_if_not_exists(data, headers),
         }
     }
