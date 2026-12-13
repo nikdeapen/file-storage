@@ -5,10 +5,7 @@ use std::fs::File;
 use std::io::ErrorKind::AlreadyExists;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-/// The count of temp files this process has created. It keeps their names apart.
-static TEMP_FILES: AtomicU64 = AtomicU64::new(0);
+use uuid::Uuid;
 
 impl<'a> LocalPath<'a> {
     //! Write
@@ -20,8 +17,9 @@ impl<'a> LocalPath<'a> {
     pub(crate) fn write_if_not_exists(self) -> Result<Option<LocalWriteOp>, Error> {
         let target: PathBuf = self.follow_symlinks()?;
         match std::fs::symlink_metadata(&target) {
+            Ok(metadata) if metadata.is_file() => Ok(None),
             Ok(metadata) if metadata.is_dir() => Err(self.folder_error()),
-            Ok(_metadata) => Ok(None),
+            Ok(_metadata) => Err(self.unknown_entity_error()),
             Err(error) if is_not_found(&error) => self.open_temp(target, false).map(Some),
             Err(error) => Err(self.write_error(error)),
         }
@@ -46,8 +44,12 @@ impl<'a> LocalPath<'a> {
     /// - A symlink at the path is followed. Its target is replaced.
     pub(crate) fn overwrite(self, data: &[u8]) -> Result<(), Error> {
         let target: PathBuf = self.follow_symlinks()?;
-        if std::fs::symlink_metadata(&target).is_ok_and(|metadata| metadata.is_dir()) {
-            return Err(self.folder_error());
+        match std::fs::symlink_metadata(&target) {
+            Ok(metadata) if metadata.is_file() => {}
+            Ok(metadata) if metadata.is_dir() => return Err(self.folder_error()),
+            Ok(_metadata) => return Err(self.unknown_entity_error()),
+            Err(error) if is_not_found(&error) => {}
+            Err(error) => return Err(self.write_error(error)),
         }
         let mut op: LocalWriteOp = self.open_temp(target, true)?;
         op.write_all(data).map_err(|e| self.write_error(e))?;
@@ -76,12 +78,11 @@ impl<'a> LocalPath<'a> {
     /// Creates a new temp file in the `folder`.
     ///
     /// # Note
-    /// - The name holds the process id and a count. A name left by a crash is skipped.
+    /// - The name holds a random UUID so crashed processes cannot block later writes.
     fn create_temp(self, folder: &Path) -> Result<(File, PathBuf), Error> {
         const MAX_ATTEMPTS: usize = 100;
         for _ in 0..MAX_ATTEMPTS {
-            let count: u64 = TEMP_FILES.fetch_add(1, Ordering::Relaxed);
-            let name: String = format!(".file-storage-{}-{}.tmp", std::process::id(), count);
+            let name: String = format!(".file-storage-{}.tmp", Uuid::new_v4());
             let temp: PathBuf = folder.join(name);
             match File::create_new(&temp) {
                 Ok(file) => return Ok((file, temp)),
@@ -167,6 +168,12 @@ impl<'a> LocalPath<'a> {
     /// Creates the error for a folder at the file path.
     fn folder_error(self) -> Error {
         let message: &str = "a folder is at the file path";
+        Error::from_message(self.path.clone(), Operation::Write, message)
+    }
+
+    /// Creates the error for an unknown entity at the file path, such as a FIFO or a device.
+    fn unknown_entity_error(self) -> Error {
+        let message: &str = "the file path is an unknown entity on the local file system";
         Error::from_message(self.path.clone(), Operation::Write, message)
     }
 }

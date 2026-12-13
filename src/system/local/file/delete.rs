@@ -16,10 +16,8 @@ impl<'a> LocalPath<'a> {
         };
         match std::fs::symlink_metadata(self.std_path()).map(|metadata| metadata.file_type()) {
             Ok(file_type) if file_type.is_dir() => Ok(false),
-            Ok(file_type) if self.is_folder_link(file_type) => {
-                self.delete_folder_link()?;
-                Ok(true)
-            }
+            Ok(file_type) if self.is_folder_link(file_type) => self.delete_folder_link(),
+            Err(meta_error) if is_not_found(&meta_error) => Ok(false),
             _ => Err(Error::from_source(self.path.clone(), Delete, error)),
         }
     }
@@ -28,8 +26,11 @@ impl<'a> LocalPath<'a> {
     ///
     /// # Note
     /// - Windows deletes a folder link with `remove_dir`. Only the link is deleted, never its target.
-    fn delete_folder_link(self) -> Result<(), Error> {
-        std::fs::remove_dir(self.std_path())
-            .map_err(|error| Error::from_source(self.path.clone(), Delete, error))
+    fn delete_folder_link(self) -> Result<bool, Error> {
+        match std::fs::remove_dir(self.std_path()) {
+            Ok(()) => Ok(true),
+            Err(error) if is_not_found(&error) => Ok(false),
+            Err(error) => Err(Error::from_source(self.path.clone(), Delete, error)),
+        }
     }
 }

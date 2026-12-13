@@ -1,21 +1,5 @@
 # Issues
 
-## Local
-
-- Call `SYS_renameat2` via `libc::syscall` on Linux so `move_to` links on musl and older glibc.
-- Handle Windows `ERROR_DIRECTORY` in `is_not_found` so listing or deleting under a file matches Unix.
-- Fix symlink loop detection in `LocalListFilesOp` re-entering an ancestor folder reached through a symlink.
-- Close the open temp `File` handle before publishing or unlinking in `LocalWriteOp` and its `Drop`.
-- Replace recursive directory traversal in `delete_files` with an explicit stack to avoid `EMFILE` and stack overflow.
-- Check `ENOTEMPTY` or `ERROR_DIR_NOT_EMPTY` directly in `remove_emptied_dir` instead of a racy `read_dir` probe.
-- Fix `delete_if_exists` failing on concurrent deletion of a Windows folder link or a concurrently removed directory.
-- Fix `read_range` failing with `EINVAL` on offsets above `i64::MAX` instead of returning an empty read.
-- Fix `move_to` creating empty target parent folders before checking if the rename succeeds or is supported.
-- Fix `move_to` misclassifying an existing directory or broken symlink at the target as `FileAlreadyExists`.
-- Fix `write` and `overwrite` treating special files like FIFOs as existing files or silently replacing them.
-- Use random temp file names in `LocalPath::create_temp` so crashed PID 1 containers cannot exhaust the 100 attempts.
-- Check `may_match` before `stat` in `LocalListFilesOp` so unrelated unreadable entries do not fail a prefixed listing.
-
 ## S3
 
 - Pass the known region into `aws_config::defaults` so client creation does not probe EC2 IMDS.

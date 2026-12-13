@@ -25,6 +25,14 @@ impl LocalReadOp {
             size,
         }
     }
+
+    /// Creates an empty [LocalReadOp].
+    pub(in crate::system::local) fn empty(file: File) -> Self {
+        Self {
+            file: file.take(0),
+            size: Some(0),
+        }
+    }
 }
 
 impl LocalReadOp {

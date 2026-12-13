@@ -19,11 +19,20 @@ impl<'a> LocalPath<'a> {
         if self.file_metadata(Move)?.is_none() {
             return Err(Error::new(self.path.clone(), Move, FileNotFound));
         }
+        target.check_move_target()?;
         let mut folders: Vec<PathBuf> = target.prepare(target.std_path(), Move)?;
-        Self::rename_no_replace(self.std_path(), target.std_path())
-            .map_err(|error| self.rename_error(target, error))?;
+        if let Err(error) = Self::rename_no_replace(self.std_path(), target.std_path()) {
+            for folder in &folders[..folders.len().saturating_sub(1)] {
+                let _ignored = std::fs::remove_dir(folder);
+            }
+            return Err(self.rename_error(target, error));
+        }
         if cfg!(unix) {
-            folders.extend(self.std_path().parent().map(Path::to_path_buf));
+            if let Some(parent) = self.std_path().parent() {
+                if !folders.iter().any(|folder| folder == parent) {
+                    folders.push(parent.to_path_buf());
+                }
+            }
             for folder in &folders {
                 let result: io::Result<()> = File::open(folder).and_then(|f| f.sync_all());
                 result.map_err(|error| Error::from_source(target.path.clone(), Move, error))?;
@@ -32,10 +41,43 @@ impl<'a> LocalPath<'a> {
         Ok(())
     }
 
+    /// Checks that the move `target` does not already exist.
+    fn check_move_target(self) -> Result<(), Error> {
+        match std::fs::symlink_metadata(self.std_path()) {
+            Ok(metadata) => Err(self.existing_target_error(metadata.file_type())),
+            Err(error) if is_not_found(&error) => Ok(()),
+            Err(error) => Err(Error::from_source(self.path.clone(), Move, error)),
+        }
+    }
+
+    /// Creates the error when an entry already exists at the move target.
+    fn existing_target_error(self, file_type: std::fs::FileType) -> Error {
+        if file_type.is_dir() {
+            return Error::from_message(self.path.clone(), Move, "a folder is at the target path");
+        }
+        if file_type.is_file() {
+            return Error::new(self.path.clone(), Move, FileAlreadyExists);
+        }
+        if file_type.is_symlink() {
+            if std::fs::metadata(self.std_path()).is_ok_and(|metadata| metadata.is_file()) {
+                return Error::new(self.path.clone(), Move, FileAlreadyExists);
+            }
+            return Error::from_message(self.path.clone(), Move, "a symlink is at the target path");
+        }
+        Error::from_message(
+            self.path.clone(),
+            Move,
+            "the target path is an unknown entity on the local file system",
+        )
+    }
+
     /// Creates the error for a failed rename to the `target`.
     fn rename_error(self, target: LocalPath, error: io::Error) -> Error {
         if error.kind() == io::ErrorKind::AlreadyExists {
-            Error::new(target.path.clone(), Move, FileAlreadyExists)
+            match std::fs::symlink_metadata(target.std_path()) {
+                Ok(metadata) => target.existing_target_error(metadata.file_type()),
+                Err(_) => Error::new(target.path.clone(), Move, FileAlreadyExists),
+            }
         } else if is_not_found(&error) {
             Error::new(self.path.clone(), Move, FileNotFound)
         } else if Self::is_unsupported(&error) {
@@ -50,17 +92,30 @@ impl<'a> LocalPath<'a> {
     //! Rename
 
     /// Renames the file at `from` to `to`, failing with `AlreadyExists` if `to` exists.
-    #[cfg(all(target_os = "linux", any(target_env = "gnu", target_env = "musl")))]
+    ///
+    /// # Note
+    /// - Calls `SYS_renameat2` directly so it links on musl and older glibc.
+    #[cfg(target_os = "linux")]
     fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
         use std::ffi::CString;
         use std::os::unix::ffi::OsStrExt;
 
+        const RENAME_NOREPLACE: libc::c_uint = 1;
+
         let from: CString = CString::new(from.as_os_str().as_bytes())?;
         let to: CString = CString::new(to.as_os_str().as_bytes())?;
-        let (dir, flags) = (libc::AT_FDCWD, libc::RENAME_NOREPLACE);
+        let dir: libc::c_int = libc::AT_FDCWD;
         // SAFETY: Both paths are NUL-terminated and live until the call returns.
-        let result: libc::c_int =
-            unsafe { libc::renameat2(dir, from.as_ptr(), dir, to.as_ptr(), flags) };
+        let result: libc::c_long = unsafe {
+            libc::syscall(
+                libc::SYS_renameat2,
+                dir,
+                from.as_ptr(),
+                dir,
+                to.as_ptr(),
+                RENAME_NOREPLACE,
+            )
+        };
         if result == 0 {
             Ok(())
         } else {
@@ -123,11 +178,7 @@ impl<'a> LocalPath<'a> {
     }
 
     /// Fails, since this host has no rename that refuses to replace a file.
-    #[cfg(not(any(
-        all(target_os = "linux", any(target_env = "gnu", target_env = "musl")),
-        target_vendor = "apple",
-        windows
-    )))]
+    #[cfg(not(any(target_os = "linux", target_vendor = "apple", windows)))]
     fn rename_no_replace(_from: &Path, _to: &Path) -> io::Result<()> {
         Err(io::Error::from(io::ErrorKind::Unsupported))
     }

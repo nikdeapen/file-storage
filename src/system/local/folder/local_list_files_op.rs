@@ -130,6 +130,9 @@ impl LocalListFilesOp {
                 self.stack.pop();
                 continue;
             };
+            if !self.may_match(&entry, false) && !self.may_match(&entry, true) {
+                continue;
+            }
             let file_type: FileType = match entry.file_type() {
                 Ok(file_type) => file_type,
                 Err(e) if is_not_found(&e) => continue,
@@ -176,8 +179,8 @@ impl LocalListFilesOp {
     /// Pushes the folder at the `entry` onto the walk.
     ///
     /// # Note
-    /// - Only a symlink can loop.
-    /// - A linked folder whose real path is already being walked is skipped.
+    /// - A folder whose real path is already being walked is skipped.
+    /// - That catches both direct symlink loops and re-entering an ancestor through a symlink.
     fn enter_folder(&mut self, entry: &DirEntry, is_symlink: bool) -> Result<(), Error> {
         let real_path: PathBuf = if is_symlink {
             match std::fs::canonicalize(entry.path()) {
@@ -191,8 +194,7 @@ impl LocalListFilesOp {
                 None => return Ok(()),
             }
         };
-        let loops: bool = is_symlink && self.stack.iter().any(|f| f.real_path == real_path);
-        if loops {
+        if self.stack.iter().any(|f| f.real_path == real_path) {
             return Ok(());
         }
         let entries: Vec<DirEntry> =

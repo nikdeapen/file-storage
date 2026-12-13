@@ -2,8 +2,16 @@ use crate::system::local::is_not_found;
 use crate::system::LocalPath;
 use crate::Error;
 use crate::Operation::DeleteFiles;
-use std::fs::{DirEntry, FileType, ReadDir};
+use std::fs::{DirEntry, FileType};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+
+/// A folder being emptied by `delete_files`.
+struct Frame {
+    dir: PathBuf,
+    entries: Vec<DirEntry>,
+    emptied: bool,
+}
 
 impl<'a> LocalPath<'a> {
     //! Delete Files
@@ -15,24 +23,22 @@ impl<'a> LocalPath<'a> {
     /// - Subfolders it empties are deleted too. The folder itself is kept.
     /// - Symlinks are deleted themselves. Their targets are never touched.
     pub(crate) fn delete_files(self) -> Result<(), Error> {
-        self.delete_files_in_dir(self.std_path())?;
-        Ok(())
-    }
-
-    /// Deletes the files in the `dir` and its subfolders.
-    ///
-    /// # Note
-    /// - It is `true` if the `dir` was left empty.
-    /// - Subfolders it empties are deleted too.
-    fn delete_files_in_dir(self, dir: &Path) -> Result<bool, Error> {
-        let read_dir: ReadDir = match std::fs::read_dir(dir) {
-            Ok(read_dir) => read_dir,
-            Err(e) if is_not_found(&e) => return Ok(true),
-            Err(e) => return Err(self.delete_files_error(e)),
-        };
-        let mut emptied: bool = true;
-        for entry in read_dir {
-            let entry: DirEntry = entry.map_err(|e| self.delete_files_error(e))?;
+        let entries: Vec<DirEntry> = self.read_entries(self.std_path())?;
+        let mut stack: Vec<Frame> = vec![Frame {
+            dir: self.std_path().to_path_buf(),
+            entries,
+            emptied: true,
+        }];
+        while let Some(frame) = stack.last_mut() {
+            let Some(entry) = frame.entries.pop() else {
+                let finished: Frame = stack.pop().expect("the frame is on the stack");
+                if let Some(parent) = stack.last_mut() {
+                    let removed: bool =
+                        finished.emptied && self.remove_emptied_dir(&finished.dir)?;
+                    parent.emptied &= removed;
+                }
+                continue;
+            };
             let file_type: FileType = match entry.file_type() {
                 Ok(file_type) => file_type,
                 Err(e) if is_not_found(&e) => continue,
@@ -47,15 +53,32 @@ impl<'a> LocalPath<'a> {
                 self.remove_link(&entry.path(), file_type)?;
             } else if file_type.is_dir() {
                 let subfolder: PathBuf = entry.path();
-                let removed: bool =
-                    self.delete_files_in_dir(&subfolder)? && self.remove_emptied_dir(&subfolder)?;
-                emptied &= removed;
+                let entries: Vec<DirEntry> = self.read_entries(&subfolder)?;
+                stack.push(Frame {
+                    dir: subfolder,
+                    entries,
+                    emptied: true,
+                });
             } else {
                 // Other entries, such as sockets, are not files. They are kept.
-                emptied = false;
+                frame.emptied = false;
             }
         }
-        Ok(emptied)
+        Ok(())
+    }
+
+    /// Reads the entries of the `dir` and closes the directory handle immediately.
+    fn read_entries(self, dir: &Path) -> Result<Vec<DirEntry>, Error> {
+        let read_dir = match std::fs::read_dir(dir) {
+            Ok(read_dir) => read_dir,
+            Err(e) if is_not_found(&e) => return Ok(Vec::default()),
+            Err(e) => return Err(self.delete_files_error(e)),
+        };
+        let mut entries: Vec<DirEntry> = Vec::default();
+        for entry in read_dir {
+            entries.push(entry.map_err(|e| self.delete_files_error(e))?);
+        }
+        Ok(entries)
     }
 
     /// Removes the `dir` after its files were deleted.
@@ -67,16 +90,8 @@ impl<'a> LocalPath<'a> {
         match std::fs::remove_dir(dir) {
             Ok(()) => Ok(true),
             Err(e) if is_not_found(&e) => Ok(true),
-            Err(e) => {
-                let refilled: bool = std::fs::read_dir(dir)
-                    .map(|mut entries| entries.next().is_some())
-                    .unwrap_or(false);
-                if refilled {
-                    Ok(false)
-                } else {
-                    Err(self.delete_files_error(e))
-                }
-            }
+            Err(e) if e.kind() == ErrorKind::DirectoryNotEmpty => Ok(false),
+            Err(e) => Err(self.delete_files_error(e)),
         }
     }
 
