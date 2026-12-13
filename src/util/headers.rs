@@ -73,7 +73,10 @@ impl Hash for Headers {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.len().hash(state);
         for (name, value) in self.iter() {
-            name.to_ascii_lowercase().hash(state);
+            name.len().hash(state);
+            for byte in name.bytes() {
+                byte.to_ascii_lowercase().hash(state);
+            }
             value.hash(state);
         }
     }
@@ -110,13 +113,13 @@ impl Headers {
 }
 
 impl Headers {
-    //! Add
+    //! Set
 
-    /// Adds the header.
+    /// Sets the header.
     ///
     /// # Note
     /// - A header with the same name, in any letter case, is replaced.
-    pub fn add_header<N, V>(&mut self, name: N, value: V)
+    pub fn set_header<N, V>(&mut self, name: N, value: V)
     where
         N: Into<String>,
         V: Into<String>,
@@ -132,7 +135,7 @@ impl Headers {
         }
     }
 
-    /// Adds the header.
+    /// Sets the header.
     ///
     /// # Note
     /// - A header with the same name, in any letter case, is replaced.
@@ -141,7 +144,7 @@ impl Headers {
         N: Into<String>,
         V: Into<String>,
     {
-        self.add_header(name, value);
+        self.set_header(name, value);
         self
     }
 }
@@ -185,8 +188,8 @@ mod tests {
     #[test]
     fn iter_keeps_case_and_sorts_ignoring_case() {
         let mut headers: Headers = Headers::new();
-        headers.add_header("B", "2");
-        headers.add_header("a", "1");
+        headers.set_header("B", "2");
+        headers.set_header("a", "1");
         let entries: Vec<(&str, &str)> = headers.iter().collect();
         assert_eq!(entries, vec![("a", "1"), ("B", "2")]);
     }

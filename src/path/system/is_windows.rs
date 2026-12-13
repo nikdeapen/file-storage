@@ -6,7 +6,7 @@ impl StoragePath {
     /// Checks if the path is a Windows path.
     #[must_use]
     pub fn is_windows_path(&self) -> bool {
-        Self::is_windows_path_str(self.path())
+        Self::is_windows_path_str(self.as_str())
     }
 
     /// Checks if the `path` is a Windows path.
@@ -28,7 +28,7 @@ impl StoragePath {
         let is_drive_letter: bool = bytes[0].is_ascii_alphabetic()
             && bytes[1] == b':'
             && (bytes[2] == b'\\' || bytes[2] == b'/');
-        let is_unc: bool = bytes[0] == b'\\' && bytes[1] == b'\\' && bytes[2] != b'\\';
+        let is_unc: bool = bytes[0] == b'\\' && bytes[1] == b'\\';
         is_drive_letter || is_unc
     }
 }
@@ -52,13 +52,12 @@ mod tests {
         // Not Windows paths.
         assert!(!StoragePath::is_windows_path_str("/unix/path"));
         assert!(!StoragePath::is_windows_path_str("C:"));
-        assert!(!StoragePath::is_windows_path_str("\\\\\\bad"));
         assert!(!StoragePath::is_windows_path_str("ab"));
     }
 
     #[test]
     fn is_windows_path_str_does_not_validate() {
-        for path in ["\\\\server", "\\\\.\\COM1", "\\\\/server"] {
+        for path in ["\\\\server", "\\\\.\\COM1", "\\\\/server", "\\\\\\bad"] {
             assert!(StoragePath::is_windows_path_str(path), "{path}");
             assert!(StoragePath::parse(path).is_err(), "{path}");
         }

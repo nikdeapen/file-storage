@@ -16,13 +16,13 @@ mod tests {
 
     #[test]
     fn is_file_or_folder() {
-        let path: StoragePath = unsafe { StoragePath::new("/the/path", 1, '/') };
+        let path: StoragePath = StoragePath::new("/the/path", 1, '/');
         assert!(path.is_file());
 
-        let path: StoragePath = unsafe { StoragePath::new("/the/path/", 1, '/') };
+        let path: StoragePath = StoragePath::new("/the/path/", 1, '/');
         assert!(!path.is_file());
 
-        let path: StoragePath = unsafe { StoragePath::new("!", 1, '/') };
+        let path: StoragePath = StoragePath::new("!", 1, '/');
         assert!(!path.is_file());
     }
 }

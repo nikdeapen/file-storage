@@ -51,7 +51,7 @@ mod tests {
         } else {
             "C:\\folder\\file.txt"
         };
-        let file: FilePath = StoragePath::parse(path).unwrap().to_file().unwrap();
+        let file: FilePath = StoragePath::parse(path).unwrap().into_file().unwrap();
         let errors: [Error; 3] = [
             file.write().err().unwrap(),
             file.write_data("data").unwrap_err(),

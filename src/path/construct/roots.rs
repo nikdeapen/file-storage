@@ -5,7 +5,7 @@ impl StoragePath {
 
     /// Creates the Unix root path.
     pub fn unix_root() -> Self {
-        unsafe { Self::new("/", 1, '/') }
+        Self::new("/", 1, '/')
     }
 }
 

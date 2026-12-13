@@ -15,27 +15,12 @@ impl<'a> LocalPath<'a> {
             Err(error) => error,
         };
         match std::fs::symlink_metadata(self.std_path()).map(|metadata| metadata.file_type()) {
-            Ok(file_type) if file_type.is_dir() => {
-                self.delete_empty_folder()?;
-                Ok(false)
-            }
+            Ok(file_type) if file_type.is_dir() => Ok(false),
             Ok(file_type) if self.is_folder_link(file_type) => {
                 self.delete_folder_link()?;
                 Ok(true)
             }
             _ => Err(Error::from_source(self.path.clone(), Delete, error)),
-        }
-    }
-
-    /// Deletes the folder at the path if it is empty.
-    ///
-    /// # Note
-    /// - A folder with anything in it is an error.
-    fn delete_empty_folder(self) -> Result<(), Error> {
-        match std::fs::remove_dir(self.std_path()) {
-            Ok(()) => Ok(()),
-            Err(error) if is_not_found(&error) => Ok(()),
-            Err(error) => Err(Error::from_source(self.path.clone(), Delete, error)),
         }
     }
 

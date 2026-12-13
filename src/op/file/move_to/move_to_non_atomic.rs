@@ -1,4 +1,4 @@
-use crate::{Error, FilePath, Reason};
+use crate::{Error, FilePath, Operation, Reason};
 
 impl FilePath {
     //! Move To Non Atomic
@@ -16,8 +16,10 @@ impl FilePath {
     pub fn move_to_non_atomic(&self, target: &FilePath) -> Result<(), Error> {
         match self.move_to(target) {
             Err(error) if error.reason() == Reason::UnsupportedOperation => {
-                self.copy_to(target)?;
+                self.copy_to(target)
+                    .map_err(|error| error.with_operation(Operation::Move))?;
                 self.delete()
+                    .map_err(|error| error.with_operation(Operation::Move))
             }
             result => result,
         }

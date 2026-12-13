@@ -1,6 +1,8 @@
 //! Tests the operations on a file. Each backend's tests run them.
 
-use file_storage::{FileMetadata, FilePath, FileVersion, Headers, ReadOp, Reason, WriteOp};
+use file_storage::{
+    FileMetadata, FilePath, FileVersion, Headers, Operation, ReadOp, Reason, WriteOp,
+};
 use std::error::Error;
 use std::io::{Read, Write};
 use std::ops::Bound;
@@ -438,12 +440,13 @@ fn overwrite_if_unchanged(file: &FilePath) -> Result<(), Box<dyn Error>> {
 
 /// Tests the `copy_to` function on the `file`.
 fn copy_to(file: &FilePath) -> Result<(), Box<dyn Error>> {
-    let target: FilePath = file.path().clone().with_appended(".copy").to_file()?;
+    let target: FilePath = file.path().clone().with_appended(".copy").into_file()?;
     file.delete()?;
     target.delete()?;
 
-    let reason: Reason = file.copy_to(&target).unwrap_err().reason();
-    assert_eq!(reason, Reason::FileNotFound);
+    let error: file_storage::Error = file.copy_to(&target).unwrap_err();
+    assert_eq!(error.operation(), Operation::Copy);
+    assert_eq!(error.reason(), Reason::FileNotFound);
 
     file.write_with_headers("data", &test_headers())?;
     file.copy_to(&target)?;
@@ -453,8 +456,10 @@ fn copy_to(file: &FilePath) -> Result<(), Box<dyn Error>> {
 
     // An existing target is kept.
     file.overwrite_with_headers("new", &Headers::new())?;
-    let reason: Reason = file.copy_to(&target).unwrap_err().reason();
-    assert_eq!(reason, Reason::FileAlreadyExists);
+    let error: file_storage::Error = file.copy_to(&target).unwrap_err();
+    assert_eq!(error.operation(), Operation::Copy);
+    assert_eq!(error.reason(), Reason::FileAlreadyExists);
+    assert_eq!(error.path(), target.path());
     assert_eq!(target.read_as_string()?, "data");
 
     file.delete()?;
@@ -467,18 +472,20 @@ fn copy_to(file: &FilePath) -> Result<(), Box<dyn Error>> {
 /// # Note
 /// - Only a local move is atomic. Any other needs `move_to_non_atomic`.
 fn move_to(file: &FilePath) -> Result<(), Box<dyn Error>> {
-    let target: FilePath = file.path().clone().with_appended(".moved").to_file()?;
+    let target: FilePath = file.path().clone().with_appended(".moved").into_file()?;
     file.delete()?;
     target.delete()?;
 
-    let reason: Reason = file.move_to_non_atomic(&target).unwrap_err().reason();
-    assert_eq!(reason, Reason::FileNotFound);
+    let error: file_storage::Error = file.move_to_non_atomic(&target).unwrap_err();
+    assert_eq!(error.operation(), Operation::Move);
+    assert_eq!(error.reason(), Reason::FileNotFound);
 
     // An existing target is kept, and so is the file.
     file.write_data("data")?;
     target.write_data("other")?;
-    let reason: Reason = file.move_to_non_atomic(&target).unwrap_err().reason();
-    assert_eq!(reason, Reason::FileAlreadyExists);
+    let error: file_storage::Error = file.move_to_non_atomic(&target).unwrap_err();
+    assert_eq!(error.operation(), Operation::Move);
+    assert_eq!(error.reason(), Reason::FileAlreadyExists);
     assert_eq!(file.read_as_string()?, "data");
     assert_eq!(target.read_as_string()?, "other");
     target.delete()?;

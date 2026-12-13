@@ -1,15 +1,5 @@
 use crate::{FilePath, FolderPath, StoragePath};
 
-impl StoragePath {
-    //! AsRef
-
-    /// Gets the path as a string.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        self.path()
-    }
-}
-
 impl AsRef<str> for StoragePath {
     fn as_ref(&self) -> &str {
         self.as_str()
@@ -88,7 +78,7 @@ mod tests {
     fn file_path() {
         let file: FilePath = StoragePath::parse("/folder/file.txt")
             .unwrap()
-            .to_file()
+            .into_file()
             .unwrap();
         assert_eq!(as_str(&file), "/folder/file.txt");
         assert_eq!(as_storage_path(&file), file.path());
@@ -98,7 +88,10 @@ mod tests {
 
     #[test]
     fn folder_path() {
-        let folder: FolderPath = StoragePath::parse("/folder/").unwrap().to_folder().unwrap();
+        let folder: FolderPath = StoragePath::parse("/folder/")
+            .unwrap()
+            .into_folder()
+            .unwrap();
         assert_eq!(as_str(&folder), "/folder/");
         assert_eq!(as_storage_path(&folder), folder.path());
         let same: &FolderPath = folder.as_ref();

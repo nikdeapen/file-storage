@@ -21,16 +21,19 @@ mod tests {
 
     #[test]
     fn file_name() {
-        let file: FilePath = StoragePath::parse("/file.txt").unwrap().to_file().unwrap();
+        let file: FilePath = StoragePath::parse("/file.txt")
+            .unwrap()
+            .into_file()
+            .unwrap();
         assert_eq!(file.file_name(), "file.txt");
 
         let file: FilePath = StoragePath::parse("/foo/bar/data.json")
             .unwrap()
-            .to_file()
+            .into_file()
             .unwrap();
         assert_eq!(file.file_name(), "data.json");
 
-        let file: FilePath = StoragePath::parse("/solo").unwrap().to_file().unwrap();
+        let file: FilePath = StoragePath::parse("/solo").unwrap().into_file().unwrap();
         assert_eq!(file.file_name(), "solo");
     }
 
@@ -38,13 +41,13 @@ mod tests {
     fn file_name_windows() {
         let file: FilePath = StoragePath::parse("C:\\folder\\file.txt")
             .unwrap()
-            .to_file()
+            .into_file()
             .unwrap();
         assert_eq!(file.file_name(), "file.txt");
 
         let file: FilePath = StoragePath::parse("C:\\file.txt")
             .unwrap()
-            .to_file()
+            .into_file()
             .unwrap();
         assert_eq!(file.file_name(), "file.txt");
     }
@@ -53,7 +56,7 @@ mod tests {
     fn file_name_unix_keeps_backslashes() {
         let file: FilePath = StoragePath::parse("/folder/a\\b")
             .unwrap()
-            .to_file()
+            .into_file()
             .unwrap();
         assert_eq!(file.file_name(), "a\\b");
     }
@@ -65,7 +68,7 @@ mod tests {
             "https://account.r2.cloudflarestorage.com/bucket/file.txt",
             "https://account.r2.cloudflarestorage.com/bucket/folder/file.txt",
         ] {
-            let file: FilePath = StoragePath::parse(path).unwrap().to_file().unwrap();
+            let file: FilePath = StoragePath::parse(path).unwrap().into_file().unwrap();
             assert_eq!(file.file_name(), "file.txt", "{path}");
         }
     }

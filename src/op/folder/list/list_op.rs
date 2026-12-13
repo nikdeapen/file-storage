@@ -3,8 +3,10 @@ use crate::LocalListOp;
 use crate::S3ListOp;
 use crate::{Error, FolderEntry};
 use std::fmt::{Debug, Formatter};
+use std::iter::FusedIterator;
 
 /// A list operation.
+#[must_use]
 pub struct ListOp {
     inner: ListOpInner,
 }
@@ -59,5 +61,19 @@ impl Iterator for ListOp {
             #[cfg(any(feature = "r2", feature = "s3"))]
             ListOpInner::S3(op) => op.next(),
         }
+    }
+}
+
+impl FusedIterator for ListOp {}
+
+#[cfg(test)]
+mod tests {
+    use crate::ListOp;
+
+    fn assert_send_sync<T: Send + Sync>() {}
+
+    #[test]
+    fn list_op_is_send_and_sync() {
+        assert_send_sync::<ListOp>();
     }
 }

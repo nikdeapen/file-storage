@@ -1,6 +1,7 @@
 #[cfg(any(feature = "r2", feature = "s3"))]
 use crate::S3Path;
-use crate::{Error, FilePath, Operation, ReadOp, WriteOp};
+use crate::{Backend, Error, FilePath, Operation, ReadOp, WriteOp};
+use std::io::{Read, Write};
 
 impl FilePath {
     //! Copy To
@@ -18,6 +19,8 @@ impl FilePath {
     /// - Any other copy streams the data through this process.
     /// - S3 headers are copied. A local copy is a new file with default permissions.
     pub fn copy_to(&self, target: &FilePath) -> Result<(), Error> {
+        Backend::of(self.path(), Operation::Copy)?;
+        Backend::of(target.path(), Operation::Copy)?;
         #[cfg(any(feature = "r2", feature = "s3"))]
         if let (Some(path), Some(target)) = (S3Path::new(self.path()), S3Path::new(target.path())) {
             if path.copy_to(target)? {
@@ -29,16 +32,34 @@ impl FilePath {
 
     /// Copies the file to the `target` by streaming the data through this process.
     fn stream_to(&self, target: &FilePath) -> Result<(), Error> {
-        let mut read: ReadOp = self.read()?;
-        let mut write: WriteOp = target.write()?;
+        let mut read: ReadOp = self
+            .read()
+            .map_err(|error| error.with_operation(Operation::Copy))?;
+        let mut write: WriteOp = target
+            .write()
+            .map_err(|error| error.with_operation(Operation::Copy))?;
         if let Some(size) = read.size() {
             write.set_size_hint(size);
         }
         if let Some(headers) = read.headers() {
             write.set_headers(headers);
         }
-        std::io::copy(&mut read, &mut write)
-            .map_err(|error| Error::from_source(self.clone(), Operation::Copy, error))?;
-        write.close()
+        let mut buffer: [u8; 8 * 1024] = [0; 8 * 1024];
+        loop {
+            let count: usize = match read.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(count) => count,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) => {
+                    return Err(Error::from_source(self.clone(), Operation::Copy, error));
+                }
+            };
+            write
+                .write_all(&buffer[..count])
+                .map_err(|error| Error::from_source(target.clone(), Operation::Copy, error))?;
+        }
+        write
+            .close()
+            .map_err(|error| error.with_operation(Operation::Copy))
     }
 }

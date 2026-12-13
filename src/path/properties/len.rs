@@ -7,7 +7,7 @@ impl StoragePath {
     /// Gets the path length. (in bytes)
     #[must_use]
     pub fn len(&self) -> usize {
-        self.path().len()
+        self.as_str().len()
     }
 }
 
@@ -17,7 +17,7 @@ mod tests {
 
     #[test]
     fn len() {
-        let path: StoragePath = unsafe { StoragePath::new("/你/好", 1, '/') };
+        let path: StoragePath = StoragePath::new("/你/好", 1, '/');
         assert_eq!(path.len(), 8);
     }
 }

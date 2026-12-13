@@ -33,7 +33,7 @@ mod tests {
 
         let cwd: FolderPath = FolderPath::current_working_directory().unwrap();
         let path: &StoragePath = cwd.path();
-        assert_eq!(path.path(), expected);
+        assert_eq!(path.as_str(), expected);
         assert_eq!(path.file_separator(), MAIN_SEPARATOR);
         assert!(path.is_folder());
     }

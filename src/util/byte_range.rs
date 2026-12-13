@@ -18,11 +18,18 @@ impl ByteRange {
     {
         let start: u64 = match range.start_bound() {
             Bound::Included(start) => *start,
-            Bound::Excluded(start) => start.saturating_add(1),
+            Bound::Excluded(&u64::MAX) => {
+                return Self {
+                    start: u64::MAX,
+                    end: Some(0),
+                };
+            }
+            Bound::Excluded(start) => start + 1,
             Bound::Unbounded => 0,
         };
         let end: Option<u64> = match range.end_bound() {
-            Bound::Included(end) => Some(end.saturating_add(1)),
+            Bound::Included(&u64::MAX) => None,
+            Bound::Included(end) => Some(end + 1),
             Bound::Excluded(end) => Some(*end),
             Bound::Unbounded => None,
         };
@@ -62,14 +69,22 @@ mod tests {
 
     #[test]
     fn from_bounds() {
-        let test_cases: [(Bounds, ByteRange); 5] = [
+        let test_cases: [(Bounds, ByteRange); 7] = [
             ((Bound::Unbounded, Bound::Unbounded), range(0, None)),
             ((Bound::Included(2), Bound::Excluded(5)), range(2, Some(5))),
             ((Bound::Excluded(2), Bound::Included(5)), range(3, Some(6))),
             ((Bound::Included(2), Bound::Unbounded), range(2, None)),
             (
                 (Bound::Unbounded, Bound::Included(u64::MAX)),
-                range(0, Some(u64::MAX)),
+                range(0, None),
+            ),
+            (
+                (Bound::Included(u64::MAX), Bound::Included(u64::MAX)),
+                range(u64::MAX, None),
+            ),
+            (
+                (Bound::Excluded(u64::MAX), Bound::Unbounded),
+                range(u64::MAX, Some(0)),
             ),
         ];
         for (bounds, expected) in test_cases {
@@ -79,11 +94,13 @@ mod tests {
 
     #[test]
     fn len() {
-        let test_cases: [(Bounds, Option<u64>); 4] = [
+        let test_cases: [(Bounds, Option<u64>); 6] = [
             ((Bound::Included(2), Bound::Excluded(5)), Some(3)),
             ((Bound::Included(5), Bound::Excluded(5)), Some(0)),
             ((Bound::Included(5), Bound::Excluded(2)), Some(0)),
             ((Bound::Included(2), Bound::Unbounded), None),
+            ((Bound::Unbounded, Bound::Included(u64::MAX)), None),
+            ((Bound::Excluded(u64::MAX), Bound::Unbounded), Some(0)),
         ];
         for (bounds, expected) in test_cases {
             assert_eq!(

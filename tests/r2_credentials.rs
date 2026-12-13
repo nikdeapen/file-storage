@@ -23,7 +23,7 @@ fn set_credentials() -> Result<(), Box<dyn Error>> {
         "https://{}.r2.cloudflarestorage.com/{}/{}",
         account, bucket, name
     );
-    let file: FilePath = StoragePath::parse(path)?.to_file()?;
+    let file: FilePath = StoragePath::parse(path)?.into_file()?;
 
     // The default AWS credentials work.
     assert!(!file.exists()?);

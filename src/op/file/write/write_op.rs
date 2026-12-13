@@ -23,6 +23,7 @@ use std::io;
 /// # S3
 /// - `write` may take only part of the buffer. Use `write_all` to write everything.
 /// - Without a size hint, an object can hold at most about 48.8 GiB. See `set_size_hint`.
+#[must_use]
 pub struct WriteOp {
     /// The file being written.
     pub(in crate::op) file: FilePath,
@@ -117,7 +118,6 @@ impl WriteOp {
     }
 
     /// Sets the headers of the file. See `set_headers`.
-    #[must_use]
     pub fn with_headers(mut self, headers: &Headers) -> Self {
         self.set_headers(headers);
         self
@@ -144,7 +144,6 @@ impl WriteOp {
     }
 
     /// Sets the expected size of the file in bytes. See `set_size_hint`.
-    #[must_use]
     pub fn with_size_hint(mut self, size: u64) -> Self {
         self.set_size_hint(size);
         self

@@ -29,7 +29,7 @@ mod tests {
     use crate::{FilePath, StoragePath};
 
     fn file(path: &str) -> FilePath {
-        StoragePath::parse(path).unwrap().to_file().unwrap()
+        StoragePath::parse(path).unwrap().into_file().unwrap()
     }
 
     #[test]

@@ -3,8 +3,10 @@ use crate::LocalListFilesOp;
 use crate::S3ListFilesOp;
 use crate::{Error, FilePath};
 use std::fmt::{Debug, Formatter};
+use std::iter::FusedIterator;
 
 /// A list-files operation.
+#[must_use]
 pub struct ListFilesOp {
     inner: ListFilesOpInner,
 }
@@ -59,5 +61,19 @@ impl Iterator for ListFilesOp {
             #[cfg(any(feature = "r2", feature = "s3"))]
             ListFilesOpInner::S3(op) => op.next(),
         }
+    }
+}
+
+impl FusedIterator for ListFilesOp {}
+
+#[cfg(test)]
+mod tests {
+    use crate::ListFilesOp;
+
+    fn assert_send_sync<T: Send + Sync>() {}
+
+    #[test]
+    fn list_files_op_is_send_and_sync() {
+        assert_send_sync::<ListFilesOp>();
     }
 }

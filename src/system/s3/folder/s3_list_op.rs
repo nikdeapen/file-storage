@@ -5,6 +5,7 @@ use crate::system::S3Path;
 use crate::Operation::{List, ListFiles};
 use crate::{Error, FolderEntry, FolderPath, Operation, StoragePath};
 use aws_sdk_s3::operation::list_objects_v2::ListObjectsV2Output;
+use std::sync::Mutex;
 
 /// An S3 list operation.
 ///
@@ -22,7 +23,7 @@ pub(crate) struct S3ListOp {
     /// The entries left from the current page, in reverse order.
     entries: Vec<FolderEntry>,
     finished: bool,
-    pages: Pages,
+    pages: Mutex<Pages>,
 }
 
 impl S3ListOp {
@@ -39,10 +40,10 @@ impl S3ListOp {
         delimited: bool,
     ) -> Result<Self, Error> {
         let operation: Operation = if delimited { List } else { ListFiles };
-        let root: FolderPath = path.path.clone().to_folder()?;
+        let root: FolderPath = path.path.clone().into_folder()?;
         let bucket_root: StoragePath = StoragePath::parse(root.base_path())
             .map_err(|e| Error::from_source(root.clone(), operation, e))?;
-        let pages: Pages = path.list_pages(prefix, delimited).await;
+        let pages: Mutex<Pages> = Mutex::new(path.list_pages(prefix, delimited).await);
         Ok(Self {
             root,
             operation,
@@ -63,7 +64,11 @@ impl S3ListOp {
     /// - It is `true` if a page was fetched. It is `false` if there are no more pages.
     fn fetch_next_page(&mut self) -> Result<bool, Error> {
         RUNTIME.block_on(async {
-            let page = self.pages.try_next().await.map_err(|error| {
+            let pages: &mut Pages = self
+                .pages
+                .get_mut()
+                .unwrap_or_else(|error| error.into_inner());
+            let page = pages.try_next().await.map_err(|error| {
                 Error::from_message(self.root.clone(), self.operation, sdk_message(&error))
             })?;
             let Some(page) = page else {
@@ -102,7 +107,7 @@ impl S3ListOp {
         if path.is_folder() {
             return Ok(FolderEntry::Folder(path.make_folder()));
         }
-        path.to_file().map(FolderEntry::File).map_err(|error| {
+        path.into_file().map(FolderEntry::File).map_err(|error| {
             Error::from_message(
                 self.root.clone(),
                 self.operation,

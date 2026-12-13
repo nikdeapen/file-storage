@@ -6,7 +6,7 @@ impl StoragePath {
     /// Gets the relative path (the portion after the base).
     #[must_use]
     pub fn relative_path(&self) -> &str {
-        &self.path()[self.base_len()..]
+        &self.as_str()[self.base_len()..]
     }
 }
 
@@ -16,7 +16,7 @@ mod tests {
 
     #[test]
     fn relative_path() {
-        let path: StoragePath = unsafe { StoragePath::new("/the/path", 1, '/') };
+        let path: StoragePath = StoragePath::new("/the/path", 1, '/');
         assert_eq!(path.relative_path(), "the/path");
     }
 }

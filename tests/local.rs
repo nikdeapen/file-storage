@@ -39,12 +39,12 @@ mod tests {
     fn list_files_skips_a_deleted_file() -> Result<(), Box<dyn Error>> {
         let folder: FolderPath = FolderPath::temp()?;
         for name in ["a", "b", "c"] {
-            folder.clone_append(name).to_file()?.write_empty()?;
+            folder.clone_append(name).into_file()?.write_empty()?;
         }
 
         let mut files: ListFilesOp = folder.list_files()?;
         let first: FilePath = files.next().ok_or("no first file")??;
-        folder.clone_append("b").to_file()?.delete()?;
+        folder.clone_append("b").into_file()?.delete()?;
         let rest: Vec<FilePath> = files.collect::<Result<Vec<FilePath>, _>>()?;
 
         assert_eq!(first.file_name(), "a");
@@ -65,7 +65,7 @@ mod tests {
         let verbatim: FolderPath = StoragePath::parse(real)?.make_folder();
         assert!(verbatim.as_str().starts_with("\\\\?\\"), "{verbatim}");
 
-        file_util::test_file(&verbatim.clone_append("file").to_file()?, true)?;
+        file_util::test_file(&verbatim.clone_append("file").into_file()?, true)?;
         folder_util::list(&verbatim)?;
         folder_util::list_files(&verbatim)?;
         folder_util::list_files_with_prefix(&verbatim)?;
@@ -77,8 +77,8 @@ mod tests {
     #[test]
     fn move_to_creates_the_target_folders() -> Result<(), Box<dyn Error>> {
         let folder: FolderPath = FolderPath::temp()?;
-        let file: FilePath = folder.clone_append("file").to_file()?;
-        let target: FilePath = folder.clone_append("a/b/file").to_file()?;
+        let file: FilePath = folder.clone_append("file").into_file()?;
+        let target: FilePath = folder.clone_append("a/b/file").into_file()?;
 
         file.write_data("data")?;
         file.move_to(&target)?;
@@ -88,7 +88,7 @@ mod tests {
         // A folder is not a file to move.
         let reason: Reason = folder
             .clone_append("a")
-            .to_file()?
+            .into_file()?
             .move_to(&file)
             .unwrap_err()
             .reason();
@@ -101,7 +101,7 @@ mod tests {
     fn path_under_a_file_does_not_exist() -> Result<(), Box<dyn Error>> {
         let file: FilePath = FilePath::temp()?;
         file.write_empty()?;
-        let under: FilePath = file.clone_append("/child").to_file()?;
+        let under: FilePath = file.clone_append("/child").into_file()?;
 
         assert!(!under.exists()?);
         assert!(under.read_if_exists()?.is_none());
@@ -116,9 +116,9 @@ mod tests {
     #[test]
     fn read_finds_no_file_at_a_folder() -> Result<(), Box<dyn Error>> {
         let folder: FolderPath = FolderPath::temp()?;
-        folder.clone_append("child").to_file()?.write_empty()?;
+        folder.clone_append("child").into_file()?.write_empty()?;
         let path: &str = folder.as_str().trim_end_matches(folder.file_separator());
-        let file: FilePath = StoragePath::parse(path)?.to_file()?;
+        let file: FilePath = StoragePath::parse(path)?.into_file()?;
 
         assert!(file.read_if_exists()?.is_none());
         assert!(file.read_as_vec_if_exists()?.is_none());
@@ -132,7 +132,7 @@ mod tests {
     #[test]
     fn read_rejects_a_device() -> Result<(), Box<dyn Error>> {
         // A device is neither a file nor a folder. Reads fail like `exists` does.
-        let device: FilePath = StoragePath::parse("/dev/null")?.to_file()?;
+        let device: FilePath = StoragePath::parse("/dev/null")?.into_file()?;
         assert!(device.exists().is_err());
         assert!(device.read_if_exists().is_err());
         assert!(device.read_as_vec_if_exists().is_err());
@@ -140,18 +140,17 @@ mod tests {
     }
 
     #[test]
-    fn delete_removes_an_empty_folder() -> Result<(), Box<dyn Error>> {
+    fn delete_leaves_an_empty_folder() -> Result<(), Box<dyn Error>> {
         let folder: FolderPath = FolderPath::temp()?;
-        let nested: FilePath = folder.clone_append("a/b").to_file()?;
+        let nested: FilePath = folder.clone_append("a/b").into_file()?;
         nested.write_empty()?;
         nested.delete()?;
 
-        // The empty folder `a` blocks a file `a` until it is deleted.
-        let file: FilePath = folder.clone_append("a").to_file()?;
-        assert!(file.write_empty().is_err());
+        // A folder at a file path is not a file, so delete leaves it untouched.
+        let file: FilePath = folder.clone_append("a").into_file()?;
         assert!(!file.delete_if_exists()?);
-        file.write_empty()?;
-        assert!(file.exists()?);
+        file.delete()?;
+        assert!(Path::new(file.as_str()).is_dir());
 
         remove(&folder)
     }
@@ -159,9 +158,9 @@ mod tests {
     #[test]
     fn writes_fail_at_a_folder() -> Result<(), Box<dyn Error>> {
         let folder: FolderPath = FolderPath::temp()?;
-        folder.clone_append("a/b").to_file()?.write_empty()?;
+        folder.clone_append("a/b").into_file()?.write_empty()?;
 
-        let file: FilePath = folder.clone_append("a").to_file()?;
+        let file: FilePath = folder.clone_append("a").into_file()?;
         let errors: [file_storage::Error; 3] = [
             file.write_empty().unwrap_err(),
             file.write_if_not_exists()
@@ -182,13 +181,14 @@ mod tests {
     }
 
     #[test]
-    fn delete_keeps_a_folder_with_files() -> Result<(), Box<dyn Error>> {
+    fn delete_leaves_a_folder_with_files() -> Result<(), Box<dyn Error>> {
         let folder: FolderPath = FolderPath::temp()?;
-        let nested: FilePath = folder.clone_append("a/b").to_file()?;
+        let nested: FilePath = folder.clone_append("a/b").into_file()?;
         nested.write_empty()?;
 
-        let file: FilePath = folder.clone_append("a").to_file()?;
-        assert!(file.delete().is_err());
+        let file: FilePath = folder.clone_append("a").into_file()?;
+        assert!(!file.delete_if_exists()?);
+        file.delete()?;
         assert!(nested.exists()?);
 
         remove(&folder)
@@ -198,24 +198,20 @@ mod tests {
     fn delete_files_deletes_the_folders_it_empties() -> Result<(), Box<dyn Error>> {
         let folder: FolderPath = FolderPath::temp()?;
         for name in ["a", "b/a", "b/c/d"] {
-            folder.clone_append(name).to_file()?.write_empty()?;
+            folder.clone_append(name).into_file()?.write_empty()?;
         }
 
         folder.delete_files()?;
         assert!(Path::new(folder.as_str()).is_dir());
         assert!(!Path::new(folder.clone_append("b").as_str()).exists());
 
-        // The folder itself is kept. Deleting its path as a file removes it.
-        let path: &str = folder.as_str().trim_end_matches(folder.file_separator());
-        StoragePath::parse(path)?.to_file()?.delete()?;
-        assert!(!Path::new(folder.as_str()).exists());
-        Ok(())
+        remove(&folder)
     }
 
     #[test]
     fn writes_leave_no_temp_files() -> Result<(), Box<dyn Error>> {
         let folder: FolderPath = FolderPath::temp()?;
-        let file: FilePath = folder.clone_append("file").to_file()?;
+        let file: FilePath = folder.clone_append("file").into_file()?;
 
         drop(file.write()?);
         file.write_data("first")?;
@@ -231,12 +227,12 @@ mod tests {
     #[test]
     fn exists_is_false_for_a_folder() -> Result<(), Box<dyn Error>> {
         let folder: FolderPath = FolderPath::temp()?;
-        folder.clone_append("a/b").to_file()?.write_empty()?;
+        folder.clone_append("a/b").into_file()?.write_empty()?;
 
-        assert!(!folder.clone_append("a").to_file()?.exists()?);
+        assert!(!folder.clone_append("a").into_file()?.exists()?);
         assert!(folder
             .clone_append("a")
-            .to_file()?
+            .into_file()?
             .metadata_if_exists()?
             .is_none());
 
@@ -250,7 +246,7 @@ mod tests {
 
         let folder: FolderPath = FolderPath::temp()?;
         let outside: FolderPath = FolderPath::temp()?;
-        let target: FilePath = outside.clone_append("data/x").to_file()?;
+        let target: FilePath = outside.clone_append("data/x").into_file()?;
         target.write_data("x")?;
         let link = |name: &str| folder.clone_append(name);
         std::fs::create_dir_all(folder.as_str())?;
@@ -273,7 +269,7 @@ mod tests {
         assert_eq!(names, ["dir/", "file", "loop/"]);
 
         // Checking and reading follow links.
-        let file: FilePath = link("file").to_file()?;
+        let file: FilePath = link("file").into_file()?;
         assert!(file.exists()?);
         assert_eq!(file.read_as_string()?, "x");
 
@@ -283,10 +279,10 @@ mod tests {
         assert!(std::fs::symlink_metadata(file.as_str())?.is_symlink());
 
         // A create-only write through a broken link creates its target.
-        let broken: FilePath = link("broken").to_file()?;
+        let broken: FilePath = link("broken").into_file()?;
         assert!(!broken.exists()?);
         broken.write_data("y")?;
-        let created: FilePath = missing.to_file()?;
+        let created: FilePath = missing.into_file()?;
         assert_eq!(created.read_as_string()?, "y");
 
         // Deleting removes the link itself, never its target.
@@ -308,7 +304,7 @@ mod tests {
     #[test]
     fn delete_files_keeps_a_folder_it_cannot_empty() -> Result<(), Box<dyn Error>> {
         let folder: FolderPath = FolderPath::temp()?;
-        let file: FilePath = folder.clone_append("b/a").to_file()?;
+        let file: FilePath = folder.clone_append("b/a").into_file()?;
         file.write_empty()?;
 
         // A socket is not a file, so `delete_files` keeps it and its folder.
@@ -322,7 +318,7 @@ mod tests {
 
         // Listing skips the socket too.
         assert!(folder.list_files_as_vec()?.is_empty());
-        let sub: FolderPath = folder.clone_append("b/").to_folder()?;
+        let sub: FolderPath = folder.clone_append("b/").into_folder()?;
         assert!(sub.list()?.next().is_none());
 
         drop(listener);

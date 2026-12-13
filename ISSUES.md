@@ -1,36 +1,5 @@
 # Issues
 
-## API
-
-- Fix `ListOp` and `ListFilesOp` losing `Sync` when the `r2` or `s3` feature is enabled.
-- Rename consuming `to_path`, `to_file` and `to_folder` to `into_*` before `1.0.0`.
-- Remove `unsafe` from `StoragePath::new`, `FilePath::new`, `FolderPath::new` and `truncate`, or move unchecked constructors off `new`.
-- Remove `StoragePath::path_mut` so the internal `String` representation is not locked in for `1.0.0`.
-- Resolve the `path()` method shadowing between `StoragePath` and `FilePath` or `FolderPath`.
-- Review the split between `Error` and `io::Error` in `parse`, `temp` and `current_working_directory` before `1.0.0`.
-- Review `Headers::add_header` naming, since it replaces an existing header rather than appending.
-- Review `write_with_headers` and `overwrite_with_headers` naming and whether writes and `WriteOp::close` should return `FileVersion`.
-- Review `WriteOp::set_headers` and `set_size_hint` silently ignoring calls made after writing data.
-- Review `FilePath::delete_if_exists` deleting an empty local folder while returning `false`.
-- Implement `Ord` and `PartialOrd` on `FolderEntry` by path bytes, and decide if it should be `#[non_exhaustive]`.
-- Add `#[must_use]` to `WriteOp`, `ListOp` and `ListFilesOp`, and implement `FusedIterator` for `ListOp` and `ListFilesOp`.
-
-## Path
-
-- Fix `StoragePath::clone_with_extra_capacity` overflowing `usize` instead of using `saturating_add`.
-- Fix `StoragePath::truncate` panicking in debug builds on `new_len > self.len()` while succeeding in release.
-- Fix malformed Windows UNC prefix `\\\` returning `Unsupported` while `\\/` returns `InvalidInput`.
-- Add `debug_assert!` checks to `FilePath::new` and `FolderPath::new`.
-- Tighten S3 bucket name validation to reject names under 3 bytes, over 63 bytes or with leading or trailing hyphens.
-- Return `InvalidInput` instead of `Unsupported` for R2 and AWS S3 URLs with ports or queries.
-
-## Operations
-
-- Fix `ByteRange::from_bounds` saturating `u64::MAX` bounds, which drops a byte on `..=u64::MAX` and makes excluded `u64::MAX` non-empty.
-- Fix `copy_to` streaming fallback reporting `Read` or `Write` instead of `Copy`, and attributing target write failures to the source path.
-- Fix `move_to_non_atomic` fallback reporting `Copy`, `Read`, `Write` or `Delete` instead of `Move`.
-- Avoid allocating a `String` per header in `Headers::hash`.
-
 ## Local
 
 - Call `SYS_renameat2` via `libc::syscall` on Linux so `move_to` links on musl and older glibc.

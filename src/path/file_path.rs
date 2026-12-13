@@ -12,9 +12,10 @@ impl FilePath {
 
     /// Creates the [FilePath].
     ///
-    /// # Safety
+    /// # Contract
     /// - The `path` must be a file path. See `StoragePath::is_file`.
-    pub unsafe fn new(path: StoragePath) -> Self {
+    pub(crate) fn new(path: StoragePath) -> Self {
+        debug_assert!(path.is_file());
         Self { path }
     }
 }
@@ -29,7 +30,7 @@ impl FilePath {
     }
 
     /// Converts the file path to a storage path.
-    pub fn to_path(self) -> StoragePath {
+    pub fn into_path(self) -> StoragePath {
         self.path
     }
 }
