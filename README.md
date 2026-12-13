@@ -13,6 +13,7 @@ file-storage = "0.11.0"
 ```text
 r2          # enables Cloudflare R2 storage via the AWS SDK (uses tokio)
 s3          # enables AWS S3 storage via the AWS SDK (uses tokio)
+serde       # enables serde Serialize and Deserialize for path types
 ```
 
 ### Dependencies
@@ -56,6 +57,9 @@ Paths compare by their exact text. Letter case matters on Windows too.
 
 `FilePath::temp()` and `FolderPath::temp()` give a random path in the system's temp folder. Nothing
 is created on disk. `FolderPath::current_working_directory()` gives the working directory.
+
+Paths support `join`, `segments`, `normalize` and `parent`. With the `serde` feature, `StoragePath`,
+`FilePath` and `FolderPath` implement `Serialize` and `Deserialize`.
 
 ## Operations
 
