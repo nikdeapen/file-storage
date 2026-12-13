@@ -25,9 +25,6 @@
 ## Path
 
 - Add a safe `StoragePath::new` that validates the path.
-- Add path joining, like `folder.join("sub/file.txt")`.
-- Add path segment iteration.
-- Add normalizing the `.` and `..` segments.
 
 ## Quality
 
@@ -42,6 +39,5 @@
 
 ## Ecosystem
 
-- Add `serde` support for the path types.
 - Add the `AsyncRead` and `AsyncWrite` traits for the streaming operations.
 - Add a CLI tool that uses the library.

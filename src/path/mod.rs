@@ -1,5 +1,6 @@
 pub use file_path::*;
 pub use folder_path::*;
+pub use properties::Segments;
 pub use storage_path::*;
 
 mod file_path;
