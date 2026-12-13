@@ -17,7 +17,8 @@ impl FilePath {
     /// # Note
     /// - A missing file fails with `FileNotFound`, like in `exists`.
     /// - The target's missing folders are created.
-    /// - A local symlink at the path is moved itself, not its target.
+    /// - A local symlink to a file is moved itself, not its target.
+    /// - A broken symlink or a symlink to a folder fails with `FileNotFound`, like in `exists`.
     pub fn move_to(&self, target: &FilePath) -> Result<(), Error> {
         let source: Backend = Backend::of(self.path(), Move)?;
         match (source, Backend::of(target.path(), Move)?) {

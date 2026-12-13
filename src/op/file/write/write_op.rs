@@ -9,6 +9,7 @@ use std::io;
 /// A write operation.
 ///
 /// # Close
+/// - `write` may take only part of the buffer. Use `write_all` to write everything.
 /// - The file only appears when `close` succeeds. `flush` is not a durability point.
 /// - Dropping the operation without calling `close` discards the write.
 ///
@@ -21,7 +22,7 @@ use std::io;
 /// - If that sync fails, the file is in place but `close` still returns the error.
 ///
 /// # S3
-/// - `write` may take only part of the buffer. Use `write_all` to write everything.
+/// - Small writes that fit in one part use a single upload at `close`.
 /// - Without a size hint, an object can hold at most about 48.8 GiB. See `set_size_hint`.
 #[must_use]
 pub struct WriteOp {

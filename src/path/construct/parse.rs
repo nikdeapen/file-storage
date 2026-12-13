@@ -22,7 +22,7 @@ impl StoragePath {
     /// - A path in none of these formats fails with `Unsupported`.
     /// - An incomplete Windows path fails with `InvalidInput`.
     /// - So does a bare Windows device like `\\.\COM1`.
-    /// - With the `r2` feature, an invalid URL on the R2 host fails with `InvalidInput`.
+    /// - With the `r2` or `s3` feature, an invalid URL on that host fails with `InvalidInput`.
     pub fn parse<S>(path: S) -> Result<Self, io::Error>
     where
         S: AsRef<str> + Into<String>,

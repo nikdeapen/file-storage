@@ -13,6 +13,7 @@ impl FilePath {
     ///
     /// # Note
     /// - It fails with `FileAlreadyExists` if the target exists. The file is then kept.
+    /// - Where it falls back to `copy_to`, a local symlink is followed and copied as a regular file.
     pub fn move_to_non_atomic(&self, target: &FilePath) -> Result<(), Error> {
         match self.move_to(target) {
             Err(error) if error.reason() == Reason::UnsupportedOperation => {

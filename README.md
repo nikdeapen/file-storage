@@ -108,8 +108,9 @@ with `UnsupportedOperation`.
 file can come from one version. Both are one atomic request on S3. Local files fail with
 `UnsupportedOperation`.
 
-`copy_to` creates its target like `write` does. Within one Cloudflare R2 account or one AWS S3
-region, S3 copies the data itself. Any other copy streams the data through the process.
+`copy_to` creates its target like `write` does. Within one Cloudflare R2 account and jurisdiction, or
+one AWS S3 region, S3 copies objects up to 5 GiB itself. Any other copy streams the data through the
+process.
 
 `move_to` is atomic. It only moves a file within one local file system and fails with
 `UnsupportedOperation` anywhere else. `move_to_non_atomic` copies and then deletes where a single
@@ -128,15 +129,15 @@ chain prints the IO source once. Use `io_source` to get it.
 Local symlinks are followed when checking, reading, listing and creating files. A link back to a
 folder being listed is skipped. Deletes remove the link itself and never touch its target.
 
-A local folder at a file path is not a file. `exists` returns false, reads find no file and writes
-fail. Entries that are neither files nor folders, such as sockets, are skipped by listing and
-deleting.
+A local folder at a file path is not a file. `exists` returns false, reads find no file, deletes
+leave it untouched and writes fail. Entries that are neither files nor folders, such as sockets, are
+skipped by listing and deleting.
 
 A local write goes to a hidden temp file in the same folder until `close` moves it into place. A
 create-only write links it to the file. The link fails if the file exists. An overwrite renames it
 over the file. Readers never see part of a file. A crash can leave a temp file behind, named
-`.file-storage-{pid}-{n}.tmp`. Creating a file needs hard links. File systems without them, such
-as FAT, cannot create files.
+`.file-storage-{uuid}.tmp`. Creating a file needs hard links. File systems without them, such as
+FAT, cannot create files.
 
 An overwrite makes a new file. It has default permissions. Hard links to the old file keep the old
 data.
@@ -145,14 +146,17 @@ data.
 
 S3 operations block on an internal tokio runtime. Calling one from inside an async runtime panics.
 
-A missing bucket is an error. `exists` is the exception. A HEAD cannot tell a missing bucket from a
-missing file. It returns false.
+A missing bucket is an error. `exists`, `metadata` and opening a streaming `write` are exceptions.
+They use HEAD, which cannot tell a missing bucket from a missing file. `exists` returns false,
+`metadata` finds no file and `write` fails once it sends data or closes.
 
-Keys that end with `/` are folder markers. Listing skips them and `delete_files` deletes them.
-`delete_files` on a bucket's root folder deletes every object in the bucket.
+Keys that end with `/` are folder markers. `list_files` skips them and `delete_files` deletes them.
+`list` can still show an empty subfolder for a nested folder marker. `delete_files` on a bucket's
+root folder deletes every object in the bucket.
 
-A streaming write sends parts of 5 MiB. An object can hold at most 10,000 parts. That is about
-48.8 GiB. `WriteOp::set_size_hint` makes the parts big enough for the expected size.
+A streaming write that fits in one part uses a single upload. Larger writes send parts of 5 MiB. An
+object can hold at most 10,000 parts. That is about 48.8 GiB. `WriteOp::set_size_hint` makes the
+parts big enough for the expected size.
 
 ### Cloudflare R2
 
