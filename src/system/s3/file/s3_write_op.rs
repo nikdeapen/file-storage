@@ -144,7 +144,7 @@ impl S3WriteOp {
 
         let upload_id: String = response
             .upload_id()
-            .ok_or_else(|| io::Error::other("R2 sent no upload id"))?
+            .ok_or_else(|| io::Error::other("S3 sent no upload id"))?
             .to_string();
         self.upload_id = Some(upload_id.clone());
         Ok(upload_id)
@@ -208,7 +208,7 @@ impl S3WriteOp {
 impl S3WriteOp {
     //! Close
 
-    /// Completes the multipart upload to R2, creating the object.
+    /// Completes the upload to S3, creating the object.
     ///
     /// # Note
     /// - This must be called. Dropping the operation instead aborts the upload.
@@ -222,10 +222,15 @@ impl S3WriteOp {
         result
     }
 
-    /// Uploads the last part and completes the upload if the file does not exist.
+    /// Uploads the remaining data and creates the object if the file does not exist.
+    ///
+    /// # Note
+    /// - When no multipart upload has started, a single `PutObject` creates the object directly.
     async fn close_async(&mut self) -> Result<(), io::Error> {
-        // An empty file still needs one part.
-        if !self.buffer.is_empty() || self.completed_parts.is_empty() {
+        if self.upload_id.is_none() {
+            return self.put_single_async().await;
+        }
+        if !self.buffer.is_empty() {
             let data: Vec<u8> = std::mem::take(&mut self.buffer);
             self.upload_part_async(data).await?;
         }
@@ -247,10 +252,45 @@ impl S3WriteOp {
             .await;
         match result {
             Ok(_output) => Ok(()),
-            Err(error) if error.code() == Some("PreconditionFailed") => Err(io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                "the file already exists",
-            )),
+            Err(error)
+                if matches!(
+                    error.code(),
+                    Some("PreconditionFailed" | "ConditionalRequestConflict")
+                ) =>
+            {
+                Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "the file already exists",
+                ))
+            }
+            Err(error) => Err(io::Error::other(sdk_message(&error))),
+        }
+    }
+
+    /// Creates a small object in a single `PutObject` request if the file does not exist.
+    async fn put_single_async(&mut self) -> Result<(), io::Error> {
+        let data: Vec<u8> = std::mem::take(&mut self.buffer);
+        let headers: S3Headers = S3Headers::from(&std::mem::take(&mut self.headers));
+        let request = self
+            .client
+            .put_object()
+            .bucket(&self.bucket)
+            .key(&self.key)
+            .body(ByteStream::from(Bytes::from(data)))
+            .if_none_match("*");
+        match with_s3_headers!(request, headers).send().await {
+            Ok(_output) => Ok(()),
+            Err(error)
+                if matches!(
+                    error.code(),
+                    Some("PreconditionFailed" | "ConditionalRequestConflict")
+                ) =>
+            {
+                Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "the file already exists",
+                ))
+            }
             Err(error) => Err(io::Error::other(sdk_message(&error))),
         }
     }
@@ -287,7 +327,7 @@ impl Drop for S3WriteOp {
     /// Aborts the multipart upload unless it was completed by `close`.
     ///
     /// # Note
-    /// - The abort blocks until R2 answers.
+    /// - The abort blocks until S3 answers.
     /// - Inside an async runtime or while panicking it runs in the background instead.
     /// - A background abort may not finish before the process exits.
     fn drop(&mut self) {
@@ -369,7 +409,7 @@ mod tests {
             (10_000 * 5 * MIB, 5 * MIB),
             (10_000 * 5 * MIB + 1, 5 * MIB + 1),
             (10_000 * 64 * MIB, 64 * MIB),
-            (u64::MAX, 5 * 1024 * MIB),
+            (u64::MAX, (5 * 1024 * MIB).min(usize::MAX as u64)),
         ];
         for (size, expected) in test_cases {
             let mut op: S3WriteOp = offline_op();

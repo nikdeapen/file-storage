@@ -16,7 +16,7 @@ impl<'a> S3Path<'a> {
     /// Checks if the file exists, as part of the `operation`.
     ///
     /// # Note
-    /// - R2 answers HEAD for a missing bucket with the same 404 as a missing key. Both are `false`.
+    /// - S3 answers HEAD for a missing bucket with the same 404 as a missing key. Both are `false`.
     pub(in crate::system::s3) async fn has_file(self, operation: Operation) -> Result<bool, Error> {
         Ok(self.head_object(operation).await?.is_some())
     }
@@ -24,7 +24,7 @@ impl<'a> S3Path<'a> {
     /// Sends a HEAD for the file, as part of the `operation`.
     ///
     /// # Note
-    /// - It is `None` for a missing file or bucket. R2 answers both with the same 404.
+    /// - It is `None` for a missing file or bucket. S3 answers both with the same 404.
     pub(in crate::system::s3) async fn head_object(
         self,
         operation: Operation,

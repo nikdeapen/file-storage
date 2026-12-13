@@ -91,11 +91,13 @@ impl S3ListOp {
             .into_iter()
             .filter_map(|object| object.key)
             .filter(|key| !key.ends_with('/'));
+        let root_prefix: &str = self.root.relative_path();
         let folders = page
             .common_prefixes
             .unwrap_or_default()
             .into_iter()
-            .filter_map(|prefix| prefix.prefix);
+            .filter_map(|prefix| prefix.prefix)
+            .filter(|prefix| prefix.as_str() != root_prefix);
         let mut keys: Vec<String> = files.chain(folders).collect();
         keys.sort_unstable_by(|a, b| b.cmp(a));
         keys.iter().map(|key| self.to_entry(key)).collect()
@@ -141,5 +143,66 @@ impl Iterator for S3ListOp {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::S3ListOp;
+    use crate::Operation::List;
+    use crate::{FolderEntry, FolderPath, StoragePath};
+    use aws_sdk_s3::operation::list_objects_v2::ListObjectsV2Output;
+    use aws_sdk_s3::types::{CommonPrefix, Object};
+    use aws_smithy_async::future::pagination_stream::PaginationStream;
+    use std::sync::Mutex;
+
+    fn test_bucket_root() -> &'static str {
+        #[cfg(feature = "r2")]
+        {
+            "https://account.r2.cloudflarestorage.com/bucket/"
+        }
+        #[cfg(all(not(feature = "r2"), feature = "s3"))]
+        {
+            "https://bucket.s3.us-east-1.amazonaws.com/"
+        }
+    }
+
+    #[test]
+    fn page_entries_merges_sorts_and_skips_folder_markers() {
+        let bucket_root: StoragePath = StoragePath::parse(test_bucket_root()).unwrap();
+        let root: FolderPath = bucket_root.clone_append("dir/").into_folder().unwrap();
+        let op: S3ListOp = S3ListOp {
+            root,
+            operation: List,
+            bucket_root,
+            entries: Vec::default(),
+            finished: true,
+            pages: Mutex::new(PaginationStream::new(
+                aws_smithy_async::future::pagination_stream::fn_stream::FnStream::new(|_| {
+                    Box::pin(async {})
+                }),
+            )),
+        };
+
+        let page: ListObjectsV2Output = ListObjectsV2Output::builder()
+            .contents(Object::builder().key("dir/").build())
+            .contents(Object::builder().key("dir/c").build())
+            .contents(Object::builder().key("dir/b.txt").build())
+            .contents(Object::builder().key("dir/a").build())
+            .common_prefixes(CommonPrefix::builder().prefix("dir/").build())
+            .common_prefixes(CommonPrefix::builder().prefix("dir/b/").build())
+            .build();
+
+        let mut entries: Vec<FolderEntry> = op.page_entries(page).unwrap();
+        entries.reverse();
+        let relative: Vec<&str> = entries
+            .iter()
+            .map(|entry| entry.path().relative_path())
+            .collect();
+        assert_eq!(relative, ["dir/a", "dir/b.txt", "dir/b/", "dir/c"]);
+        assert!(matches!(entries[0], FolderEntry::File(_)));
+        assert!(matches!(entries[1], FolderEntry::File(_)));
+        assert!(matches!(entries[2], FolderEntry::Folder(_)));
+        assert!(matches!(entries[3], FolderEntry::File(_)));
     }
 }

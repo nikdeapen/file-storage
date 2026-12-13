@@ -3,7 +3,7 @@ use aws_sdk_s3::error::ProvideErrorMetadata;
 /// Gets the message for an SDK `error`.
 ///
 /// # Note
-/// - It is R2's error code and message when R2 sent them.
+/// - It is S3's error code and message when S3 sent them.
 /// - The SDK's own message is too vague, such as "service error".
 /// - Otherwise it is the error and each of its causes, such as a network failure.
 pub(in crate::system::s3) fn sdk_message<E>(error: &E) -> String

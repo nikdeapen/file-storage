@@ -11,6 +11,9 @@ use aws_sdk_s3::Client;
 impl<'a> S3Path<'a> {
     //! Delete Files
 
+    /// The maximum number of objects S3 accepts in one `DeleteObjects` request.
+    const MAX_DELETE_KEYS: usize = 1000;
+
     /// See `FolderPath::delete_files`.
     pub(crate) fn delete_files(self) -> Result<(), Error> {
         RUNTIME.block_on(self.delete_files_async())
@@ -29,7 +32,7 @@ impl<'a> S3Path<'a> {
             .await
             .map_err(|e| self.sdk_error(DeleteFiles, e))?
         {
-            let objects: Vec<ObjectIdentifier> = page
+            let mut objects: Vec<ObjectIdentifier> = page
                 .contents
                 .unwrap_or_default()
                 .into_iter()
@@ -37,23 +40,24 @@ impl<'a> S3Path<'a> {
                 .map(|key| ObjectIdentifier::builder().key(key).build())
                 .collect::<Result<Vec<ObjectIdentifier>, _>>()
                 .map_err(build_error)?;
-            if objects.is_empty() {
-                continue;
-            }
 
-            let delete: Delete = Delete::builder()
-                .set_objects(Some(objects))
-                .quiet(true)
-                .build()
-                .map_err(build_error)?;
-            let output: DeleteObjectsOutput = client
-                .delete_objects()
-                .bucket(self.bucket)
-                .delete(delete)
-                .send()
-                .await
-                .map_err(|e| self.sdk_error(DeleteFiles, e))?;
-            self.check_deleted(&output)?;
+            while !objects.is_empty() {
+                let batch_len: usize = objects.len().min(Self::MAX_DELETE_KEYS);
+                let batch: Vec<ObjectIdentifier> = objects.drain(..batch_len).collect();
+                let delete: Delete = Delete::builder()
+                    .set_objects(Some(batch))
+                    .quiet(true)
+                    .build()
+                    .map_err(build_error)?;
+                let output: DeleteObjectsOutput = client
+                    .delete_objects()
+                    .bucket(self.bucket)
+                    .delete(delete)
+                    .send()
+                    .await
+                    .map_err(|e| self.sdk_error(DeleteFiles, e))?;
+                self.check_deleted(&output)?;
+            }
         }
 
         Ok(())
@@ -67,12 +71,64 @@ impl<'a> S3Path<'a> {
         let Some(first) = output.errors().first() else {
             return Ok(());
         };
+        let detail: String = match (first.code(), first.message()) {
+            (Some(code), Some(message)) => format!("{}: {}", code, message),
+            (Some(code), None) => code.to_string(),
+            (None, Some(message)) => message.to_string(),
+            (None, None) => "unknown error".to_string(),
+        };
         let message: String = format!(
             "{} of the files were not deleted. The first is {}: {}",
             output.errors().len(),
             first.key().unwrap_or_default(),
-            first.message().or(first.code()).unwrap_or("unknown error"),
+            detail,
         );
         Err(Error::from_message(self.path.clone(), DeleteFiles, message))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Error, Operation, Reason, S3Path, StoragePath};
+    use aws_sdk_s3::operation::delete_objects::DeleteObjectsOutput;
+    use aws_sdk_s3::types::Error as S3DeleteError;
+
+    fn test_folder() -> StoragePath {
+        #[cfg(feature = "r2")]
+        let url: &str = "https://account.r2.cloudflarestorage.com/bucket/dir/";
+        #[cfg(all(not(feature = "r2"), feature = "s3"))]
+        let url: &str = "https://bucket.s3.us-east-1.amazonaws.com/dir/";
+        StoragePath::parse(url).unwrap()
+    }
+
+    #[test]
+    fn check_deleted() {
+        let folder: StoragePath = test_folder();
+        let path: S3Path = S3Path::new(&folder).unwrap();
+
+        let ok: DeleteObjectsOutput = DeleteObjectsOutput::builder().build();
+        assert!(path.check_deleted(&ok).is_ok());
+
+        let failed: DeleteObjectsOutput = DeleteObjectsOutput::builder()
+            .errors(
+                S3DeleteError::builder()
+                    .key("dir/a.txt")
+                    .code("AccessDenied")
+                    .message("Access Denied")
+                    .build(),
+            )
+            .errors(
+                S3DeleteError::builder()
+                    .key("dir/b.txt")
+                    .code("InternalError")
+                    .build(),
+            )
+            .build();
+        let error: Error = path.check_deleted(&failed).unwrap_err();
+        assert_eq!(error.operation(), Operation::DeleteFiles);
+        assert_eq!(error.reason(), Reason::Other);
+        assert!(error.to_string().contains(
+            "2 of the files were not deleted. The first is dir/a.txt: AccessDenied: Access Denied"
+        ));
     }
 }

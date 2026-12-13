@@ -44,7 +44,11 @@ impl<'a> S3Path<'a> {
     ///
     /// # Note
     /// - The headers are copied, since the copy keeps the metadata by default.
+    /// - A copy onto the same key checks `head_object` first so AWS S3 does not reject it as `InvalidRequest`.
     async fn copy_to_async(self, target: S3Path<'_>) -> Result<bool, Error> {
+        if self.bucket == target.bucket && self.key == target.key && self.has_file(Copy).await? {
+            return Err(Error::new(target.path.clone(), Copy, FileAlreadyExists));
+        }
         let request: CopyObjectFluentBuilder = self
             .client()
             .await
@@ -90,7 +94,7 @@ impl<'a> S3Path<'a> {
         E: ProvideErrorMetadata + std::error::Error,
     {
         match error.code() {
-            Some("PreconditionFailed") => {
+            Some("PreconditionFailed" | "ConditionalRequestConflict") => {
                 Err(Error::new(target.path.clone(), Copy, FileAlreadyExists))
             }
             Some("NoSuchKey") => Err(Error::new(self.path.clone(), Copy, FileNotFound)),
@@ -124,22 +128,104 @@ impl<'a> S3Path<'a> {
     }
 }
 
-#[cfg(all(test, feature = "r2"))]
+#[cfg(test)]
 mod tests {
-    use crate::{S3Path, StoragePath};
+    use crate::{Error, Operation, Reason, S3Path, StoragePath};
+    use aws_sdk_s3::error::{ErrorMetadata, ProvideErrorMetadata};
+    use std::fmt::{Display, Formatter};
+
+    #[derive(Debug)]
+    struct FakeError(ErrorMetadata);
+
+    impl Display for FakeError {
+        fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+            f.write_str("service error")
+        }
+    }
+
+    impl std::error::Error for FakeError {}
+
+    impl ProvideErrorMetadata for FakeError {
+        fn meta(&self) -> &ErrorMetadata {
+            &self.0
+        }
+    }
+
+    fn s3_url(key: &str) -> String {
+        #[cfg(feature = "r2")]
+        {
+            format!("https://account.r2.cloudflarestorage.com/bucket/{key}")
+        }
+        #[cfg(all(not(feature = "r2"), feature = "s3"))]
+        {
+            format!("https://bucket.s3.us-east-1.amazonaws.com/{key}")
+        }
+    }
+
+    fn fake_error(code: &str, message: Option<&str>) -> FakeError {
+        let mut builder = ErrorMetadata::builder().code(code);
+        if let Some(message) = message {
+            builder = builder.message(message);
+        }
+        FakeError(builder.build())
+    }
 
     #[test]
     fn copy_source() {
-        let test_cases: [(&str, &str); 3] = [
+        let test_cases: [(&str, &str); 4] = [
             ("folder/file.txt", "bucket/folder/file.txt"),
             ("a b+c%d?.txt", "bucket/a%20b%2Bc%25d%3F.txt"),
+            ("hash#frag.txt", "bucket/hash%23frag.txt"),
             ("é~_-.txt", "bucket/%C3%A9~_-.txt"),
         ];
         for (key, expected) in test_cases {
-            let path: String = format!("https://account.r2.cloudflarestorage.com/bucket/{key}");
-            let path: StoragePath = StoragePath::parse(path).unwrap();
+            let path: StoragePath = StoragePath::parse(s3_url(key)).unwrap();
             let path: S3Path = S3Path::new(&path).unwrap();
             assert_eq!(path.copy_source(), expected, "{key}");
         }
+    }
+
+    #[test]
+    fn copy_error() {
+        let src_path: StoragePath = StoragePath::parse(s3_url("src.txt")).unwrap();
+        let dst_path: StoragePath = StoragePath::parse(s3_url("dst.txt")).unwrap();
+        let src: S3Path = S3Path::new(&src_path).unwrap();
+        let dst: S3Path = S3Path::new(&dst_path).unwrap();
+
+        for code in ["PreconditionFailed", "ConditionalRequestConflict"] {
+            let error: Error = src.copy_error(dst, fake_error(code, None)).unwrap_err();
+            assert_eq!(error.path(), &dst_path);
+            assert_eq!(error.operation(), Operation::Copy);
+            assert_eq!(error.reason(), Reason::FileAlreadyExists);
+        }
+
+        let error: Error = src
+            .copy_error(dst, fake_error("NoSuchKey", None))
+            .unwrap_err();
+        assert_eq!(error.path(), &src_path);
+        assert_eq!(error.operation(), Operation::Copy);
+        assert_eq!(error.reason(), Reason::FileNotFound);
+
+        assert!(!src
+            .copy_error(dst, fake_error("EntityTooLarge", None))
+            .unwrap());
+
+        #[cfg(feature = "s3")]
+        assert!(!src
+            .copy_error(
+                dst,
+                fake_error(
+                    "InvalidRequest",
+                    Some("The specified copy source is larger than the maximum allowable size"),
+                ),
+            )
+            .unwrap());
+
+        let error: Error = src
+            .copy_error(dst, fake_error("AccessDenied", Some("denied")))
+            .unwrap_err();
+        assert_eq!(error.path(), &src_path);
+        assert_eq!(error.operation(), Operation::Copy);
+        assert_eq!(error.reason(), Reason::Other);
     }
 }

@@ -70,6 +70,35 @@ fn copy_and_move_between_backends() -> Result<(), Box<dyn Error>> {
 
 #[test]
 #[ignore]
+fn a_missing_bucket_is_an_error() -> Result<(), Box<dyn Error>> {
+    let region: String = env("FILE_STORAGE_S3_REGION")?;
+    let path: String = format!(
+        "https://file-storage-no-such-bucket-{}.s3.{}.amazonaws.com/test.file",
+        Uuid::new_v4(),
+        region
+    );
+    let file: FilePath = StoragePath::parse(path)?.into_file()?;
+
+    assert!(!file.exists()?);
+    let message: String = file.read_as_vec_if_exists().unwrap_err().to_string();
+    assert!(message.contains("the bucket does not exist"), "{}", message);
+    Ok(())
+}
+
+#[test]
+#[ignore]
+fn aborted_multipart_upload() -> Result<(), Box<dyn Error>> {
+    cloud_util::aborted_multipart_upload(&test_folder("aborted-upload")?)
+}
+
+#[test]
+#[ignore]
+fn multi_page_listing() -> Result<(), Box<dyn Error>> {
+    cloud_util::multi_page_listing(&test_folder("multi-page")?)
+}
+
+#[test]
+#[ignore]
 fn folder() -> Result<(), Box<dyn Error>> {
     folder_util::test_folder(&test_folder("folder")?)
 }

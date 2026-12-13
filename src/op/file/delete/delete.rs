@@ -66,10 +66,14 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "r2")]
+    #[cfg(any(feature = "r2", feature = "s3"))]
     #[test]
-    fn r2_delete_if_exists_is_unsupported() {
-        let file: FilePath = file("https://account.r2.cloudflarestorage.com/bucket/file.txt");
+    fn s3_delete_if_exists_is_unsupported() {
+        #[cfg(feature = "r2")]
+        let url: &str = "https://account.r2.cloudflarestorage.com/bucket/file.txt";
+        #[cfg(all(not(feature = "r2"), feature = "s3"))]
+        let url: &str = "https://bucket.s3.us-east-1.amazonaws.com/file.txt";
+        let file: FilePath = file(url);
         let error: Error = file.delete_if_exists().unwrap_err();
         assert_eq!(error.operation(), Operation::Delete);
         assert_eq!(error.reason(), Reason::UnsupportedOperation);

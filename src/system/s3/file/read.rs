@@ -34,10 +34,11 @@ impl<'a> S3Path<'a> {
         condition: Condition<'_>,
     ) -> Result<Got, Error> {
         let mut got: Got = self
-            .get_object(Self::range_header(range), condition)
+            .get_object(Self::range_header(range), range.start() == 0, condition)
             .await?;
         if let (Got::Object(object), Some(0)) = (&mut got, range.len()) {
-            object.body = ByteStream::default();
+            let body: ByteStream = std::mem::take(&mut object.body);
+            let _ignored = body.collect().await;
             object.content_length = Some(0);
         }
         Ok(got)
@@ -52,7 +53,7 @@ impl<'a> S3Path<'a> {
         target: &mut Vec<u8>,
     ) -> Result<Option<usize>, Error> {
         let object: Option<GetObjectOutput> =
-            self.get_object(None, Condition::None).await?.object();
+            self.get_object(None, true, Condition::None).await?.object();
         let Some(object) = object else {
             return Ok(None);
         };
@@ -79,7 +80,8 @@ impl<'a> S3Path<'a> {
 
     /// See `FilePath::read_if_changed`.
     pub(crate) fn read_if_changed(self, version: &FileVersion) -> Result<Option<S3ReadOp>, Error> {
-        let got: Got = RUNTIME.block_on(self.get_object(None, Condition::Changed(version)))?;
+        let got: Got =
+            RUNTIME.block_on(self.get_object(None, true, Condition::Changed(version)))?;
         match got {
             Got::Object(object) => Ok(Some(S3ReadOp::from(*object))),
             Got::NotMet => Ok(None),

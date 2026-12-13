@@ -15,7 +15,7 @@ pub(in crate::system::s3) static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
 
 /// A path on a service with the S3 API, such as Cloudflare R2 or AWS S3.
 #[must_use]
-#[derive(Copy, Clone, Ord, PartialOrd, Eq, PartialEq, Hash, Debug)]
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
 pub(crate) struct S3Path<'a> {
     pub(in crate::system::s3) path: &'a StoragePath,
     pub(in crate::system::s3) service: S3Service<'a>,
