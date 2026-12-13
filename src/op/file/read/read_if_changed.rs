@@ -15,11 +15,11 @@ impl FilePath {
     /// - It makes polling a file cheap. Keep the `ReadOp::version` of each read for the next.
     /// - A missing file fails with `FileNotFound`.
     /// - Local files have no versions. It fails with `UnsupportedOperation`.
-    #[cfg_attr(not(feature = "s3-api"), allow(unused_variables))]
+    #[cfg_attr(not(any(feature = "r2", feature = "s3")), allow(unused_variables))]
     pub fn read_if_changed(&self, version: &FileVersion) -> Result<Option<ReadOp>, Error> {
         match Backend::of(self.path(), Read)? {
             Backend::Local(_) => Err(Error::new(self.clone(), Read, UnsupportedOperation)),
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => Ok(path.read_if_changed(version)?.map(ReadOp::new)),
         }
     }

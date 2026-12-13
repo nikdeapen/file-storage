@@ -15,7 +15,7 @@ impl FilePath {
     ///
     /// # Note
     /// - Local files have no versions. It fails with `UnsupportedOperation`.
-    #[cfg_attr(not(feature = "s3-api"), allow(unused_variables))]
+    #[cfg_attr(not(any(feature = "r2", feature = "s3")), allow(unused_variables))]
     pub fn overwrite_with_headers_if_unchanged<D>(
         &self,
         data: D,
@@ -27,7 +27,7 @@ impl FilePath {
     {
         match Backend::of(self.path(), Write)? {
             Backend::Local(_) => Err(Error::new(self.clone(), Write, UnsupportedOperation)),
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => {
                 path.overwrite_with_headers_if_unchanged(data.as_ref(), headers, version)
             }

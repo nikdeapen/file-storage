@@ -17,7 +17,7 @@ impl FilePath {
     pub fn exists(&self) -> Result<bool, Error> {
         match Backend::of(self.path(), Exists)? {
             Backend::Local(path) => path.exists(),
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.exists(),
         }
     }

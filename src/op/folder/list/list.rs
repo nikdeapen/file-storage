@@ -18,7 +18,7 @@ impl FolderPath {
     pub fn list(&self) -> Result<ListOp, Error> {
         match Backend::of(self.path(), List)? {
             Backend::Local(path) => path.list().map(ListOp::new),
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.list().map(ListOp::new),
         }
     }

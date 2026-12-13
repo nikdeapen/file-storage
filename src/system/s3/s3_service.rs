@@ -4,9 +4,6 @@ use aws_sdk_s3::Client;
 use dashmap::DashMap;
 use std::sync::LazyLock;
 
-#[cfg(not(any(feature = "r2", feature = "s3")))]
-compile_error!("The s3-api feature only holds the shared code. Enable r2 or s3 instead.");
-
 /// The credentials set for each Cloudflare R2 account. `(account_id -> credentials)`.
 #[cfg(feature = "r2")]
 static R2_CREDENTIALS: LazyLock<DashMap<String, Credentials>> = LazyLock::new(DashMap::new);

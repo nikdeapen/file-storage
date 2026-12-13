@@ -1,6 +1,6 @@
 use crate::Operation;
 use crate::Reason::FileAlreadyExists;
-#[cfg(feature = "s3-api")]
+#[cfg(any(feature = "r2", feature = "s3"))]
 use crate::S3WriteOp;
 use crate::{Error, FilePath, Headers, LocalWriteOp};
 use std::fmt::{Debug, Formatter};
@@ -36,7 +36,7 @@ pub(in crate::op) enum WriteOpInner {
     Local(LocalWriteOp),
 
     /// An S3 API write operation, such as on Cloudflare R2 or AWS S3.
-    #[cfg(feature = "s3-api")]
+    #[cfg(any(feature = "r2", feature = "s3"))]
     S3(S3WriteOp),
 }
 
@@ -61,7 +61,7 @@ impl From<LocalWriteOp> for WriteOpInner {
     }
 }
 
-#[cfg(feature = "s3-api")]
+#[cfg(any(feature = "r2", feature = "s3"))]
 impl From<S3WriteOp> for WriteOpInner {
     fn from(op: S3WriteOp) -> Self {
         Self::S3(op)
@@ -80,7 +80,7 @@ impl io::Write for WriteOp {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         match &mut self.inner {
             WriteOpInner::Local(op) => op.write(buf),
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             WriteOpInner::S3(op) => op.write(buf),
         }
     }
@@ -92,7 +92,7 @@ impl io::Write for WriteOp {
     fn flush(&mut self) -> io::Result<()> {
         match &mut self.inner {
             WriteOpInner::Local(op) => op.flush(),
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             WriteOpInner::S3(op) => op.flush(),
         }
     }
@@ -111,7 +111,7 @@ impl WriteOp {
             WriteOpInner::Local(_) => {
                 let _ = headers;
             }
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             WriteOpInner::S3(op) => op.set_headers(headers),
         }
     }
@@ -138,7 +138,7 @@ impl WriteOp {
             WriteOpInner::Local(_) => {
                 let _ = size;
             }
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             WriteOpInner::S3(op) => op.set_size_hint(size),
         }
     }
@@ -162,7 +162,7 @@ impl WriteOp {
     pub fn close(self) -> Result<(), Error> {
         let result: io::Result<()> = match self.inner {
             WriteOpInner::Local(op) => op.close(),
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             WriteOpInner::S3(op) => op.close(),
         };
         result.map_err(|error| {

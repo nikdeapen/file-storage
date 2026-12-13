@@ -22,7 +22,7 @@ impl FilePath {
     pub fn metadata_if_exists(&self) -> Result<Option<FileMetadata>, Error> {
         match Backend::of(self.path(), Operation::Metadata)? {
             Backend::Local(path) => path.metadata_if_exists(),
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.metadata_if_exists(),
         }
     }

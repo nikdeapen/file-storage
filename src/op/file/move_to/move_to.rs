@@ -1,5 +1,5 @@
 use crate::Operation::Move;
-#[cfg(feature = "s3-api")]
+#[cfg(any(feature = "r2", feature = "s3"))]
 use crate::Reason::UnsupportedOperation;
 use crate::{Backend, Error, FilePath};
 
@@ -22,7 +22,7 @@ impl FilePath {
         let source: Backend = Backend::of(self.path(), Move)?;
         match (source, Backend::of(target.path(), Move)?) {
             (Backend::Local(source), Backend::Local(target)) => source.move_to(target),
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             _ => Err(Error::new(self.clone(), Move, UnsupportedOperation)),
         }
     }

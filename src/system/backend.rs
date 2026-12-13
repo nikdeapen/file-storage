@@ -1,5 +1,5 @@
 use crate::Reason::UnknownFileSystem;
-#[cfg(feature = "s3-api")]
+#[cfg(any(feature = "r2", feature = "s3"))]
 use crate::S3Path;
 use crate::{Error, LocalPath, Operation, StoragePath};
 
@@ -10,7 +10,7 @@ pub(crate) enum Backend<'a> {
     Local(LocalPath<'a>),
 
     /// An object store with the S3 API, such as Cloudflare R2 or AWS S3.
-    #[cfg(feature = "s3-api")]
+    #[cfg(any(feature = "r2", feature = "s3"))]
     S3(S3Path<'a>),
 }
 
@@ -26,7 +26,7 @@ impl<'a> Backend<'a> {
             return Ok(Self::Local(local));
         }
 
-        #[cfg(feature = "s3-api")]
+        #[cfg(any(feature = "r2", feature = "s3"))]
         if let Some(s3) = S3Path::new(path) {
             return Ok(Self::S3(s3));
         }

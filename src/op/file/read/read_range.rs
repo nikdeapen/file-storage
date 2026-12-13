@@ -30,7 +30,7 @@ impl FilePath {
             Backend::Local(path) => path
                 .read_range_if_exists(range)
                 .map(|op| op.map(ReadOp::new)),
-            #[cfg(feature = "s3-api")]
+            #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => path
                 .read_range_if_exists(range)
                 .map(|op| op.map(ReadOp::new)),
