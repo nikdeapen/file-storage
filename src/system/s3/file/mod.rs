@@ -1,3 +1,4 @@
+pub(crate) use copy_to::S3CopyResult;
 pub(crate) use s3_read_op::*;
 pub(crate) use s3_write_op::*;
 

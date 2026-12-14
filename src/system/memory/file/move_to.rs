@@ -6,12 +6,12 @@ use crate::Reason::{FileAlreadyExists, FileNotFound, UnsupportedOperation};
 impl<'a> MemoryPath<'a> {
     //! Move To
 
-    /// See `FilePath::move_to`.
+    /// See `FilePath::move_to` and `FilePath::move_to_overwrite`.
     ///
     /// # Note
     /// - A move within one in-memory store is atomic.
     /// - A move across different stores fails with `UnsupportedOperation`.
-    pub(crate) fn move_to(self, target: MemoryPath) -> Result<(), Error> {
+    pub(crate) fn move_to(self, target: MemoryPath, replace: bool) -> Result<(), Error> {
         if self.store != target.store {
             return Err(Error::new(self.path.clone(), Move, UnsupportedOperation));
         }
@@ -22,11 +22,13 @@ impl<'a> MemoryPath<'a> {
         if !map.contains_key(self.key) {
             return Err(Error::new(self.path.clone(), Move, FileNotFound));
         }
-        if map.contains_key(target.key) {
+        if !replace && map.contains_key(target.key) {
             return Err(Error::new(target.path.clone(), Move, FileAlreadyExists));
         }
-        if let Some(entry) = map.remove(self.key) {
-            map.insert(target.key.to_string(), entry);
+        if self.key != target.key {
+            if let Some(entry) = map.remove(self.key) {
+                map.insert(target.key.to_string(), entry);
+            }
         }
         Ok(())
     }

@@ -3,7 +3,7 @@ use crate::system::s3::{s3_headers_of, sdk_message, with_s3_headers, S3Headers};
 use crate::system::{S3Path, S3Service};
 use crate::Error;
 use crate::Operation::Copy;
-use crate::Reason::{FileAlreadyExists, FileNotFound};
+use crate::Reason::FileNotFound;
 use aws_sdk_s3::config::http::HttpResponse;
 use aws_sdk_s3::error::{ProvideErrorMetadata, SdkError};
 use aws_sdk_s3::operation::copy_object::builders::CopyObjectFluentBuilder;
@@ -41,23 +41,37 @@ impl<'a> S3Path<'a> {
 #[derive(Debug, PartialEq, Eq)]
 enum CopyOutcome {
     Done,
+    AlreadyExists,
     TooLarge,
+}
+
+/// The outcome of an S3 server-side copy attempt.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum S3CopyResult {
+    /// The object was copied on the server.
+    Copied,
+
+    /// The target already existed and overwrite was not requested.
+    AlreadyExists,
+
+    /// The service cannot copy directly, so the data must stream through this process.
+    Stream,
 }
 
 impl<'a> S3Path<'a> {
     //! Copy To
 
-    /// See `FilePath::copy_to`.
+    /// See `FilePath::copy_to_if_not_exists` and `FilePath::copy_to_overwrite`.
     ///
     /// # Note
-    /// - It is `false` if the service cannot do the copy, so the data must stream through here.
+    /// - Returns `Stream` if the service cannot do the copy, so the data must stream through here.
     /// - Within one R2 account and jurisdiction, or across AWS S3 regions, the data stays on S3.
     /// - Objects over 5 GiB fall back to a multipart server-side copy (`UploadPartCopy`).
-    pub(crate) fn copy_to(self, target: S3Path) -> Result<bool, Error> {
+    pub(crate) fn copy_to(self, target: S3Path, replace: bool) -> Result<S3CopyResult, Error> {
         if !self.can_server_copy(target) {
-            return Ok(false);
+            return Ok(S3CopyResult::Stream);
         }
-        RUNTIME.block_on(self.copy_to_async(target))
+        RUNTIME.block_on(self.copy_to_async(target, replace))
     }
 
     /// Checks if the server can copy `self` to `target` without streaming through this process.
@@ -75,19 +89,23 @@ impl<'a> S3Path<'a> {
         }
     }
 
-    /// See `FilePath::copy_to`.
+    /// See `FilePath::copy_to_if_not_exists` and `FilePath::copy_to_overwrite`.
     ///
     /// # Note
     /// - The headers are copied, since the copy keeps the metadata by default.
     /// - Cross-region AWS S3 copies send the request to the destination region's client.
     /// - A copy onto the same key checks `head_object` first so AWS S3 does not reject it as `InvalidRequest`.
-    async fn copy_to_async(self, target: S3Path<'_>) -> Result<bool, Error> {
-        if self.service == target.service
-            && self.bucket == target.bucket
-            && self.key == target.key
-            && self.has_file(Copy).await?
+    async fn copy_to_async(self, target: S3Path<'_>, replace: bool) -> Result<S3CopyResult, Error> {
+        if self.service == target.service && self.bucket == target.bucket && self.key == target.key
         {
-            return Err(Error::new(target.path.clone(), Copy, FileAlreadyExists));
+            if !self.has_file(Copy).await? {
+                return Err(Error::new(self.path.clone(), Copy, FileNotFound));
+            }
+            return Ok(if replace {
+                S3CopyResult::Copied
+            } else {
+                S3CopyResult::AlreadyExists
+            });
         }
         let request: CopyObjectFluentBuilder = target
             .client()
@@ -96,19 +114,23 @@ impl<'a> S3Path<'a> {
             .copy_source(self.copy_source())
             .bucket(target.bucket)
             .key(target.key);
-        match self.send_copy(target, request).await? {
-            CopyOutcome::Done => Ok(true),
-            CopyOutcome::TooLarge => self.copy_multipart_async(target).await,
+        match self.send_copy(target, request, replace).await? {
+            CopyOutcome::Done => Ok(S3CopyResult::Copied),
+            CopyOutcome::AlreadyExists => Ok(S3CopyResult::AlreadyExists),
+            CopyOutcome::TooLarge => self.copy_multipart_async(target, replace).await,
         }
     }
 
-    /// Sends the copy `request` to the `target`, so that it fails if the `target` exists.
+    /// Sends the copy `request` to the `target`, failing on an existing target unless `replace` is true.
     async fn send_copy(
         self,
         target: S3Path<'_>,
         request: CopyObjectFluentBuilder,
+        replace: bool,
     ) -> Result<CopyOutcome, Error> {
-        let result: Result<CopyObjectOutput, SdkError<CopyObjectError, HttpResponse>> =
+        let result: Result<CopyObjectOutput, SdkError<CopyObjectError, HttpResponse>> = if replace {
+            request.send().await
+        } else {
             match target.service {
                 #[cfg(feature = "r2")]
                 S3Service::R2 { .. } => {
@@ -121,25 +143,30 @@ impl<'a> S3Path<'a> {
                 }
                 #[cfg(feature = "s3")]
                 S3Service::Aws { .. } => request.if_none_match("*").send().await,
-            };
+            }
+        };
         result
             .map(|_output| CopyOutcome::Done)
-            .or_else(|error| self.copy_error(target, error))
+            .or_else(|error| self.copy_error(target, error, replace))
     }
 
     /// Copies a large object on the server using `UploadPartCopy` parts.
-    async fn copy_multipart_async(self, target: S3Path<'_>) -> Result<bool, Error> {
-        if target.has_file(Copy).await? {
-            return Err(Error::new(target.path.clone(), Copy, FileAlreadyExists));
+    async fn copy_multipart_async(
+        self,
+        target: S3Path<'_>,
+        replace: bool,
+    ) -> Result<S3CopyResult, Error> {
+        if !replace && target.has_file(Copy).await? {
+            return Ok(S3CopyResult::AlreadyExists);
         }
         let Some(head) = self.head_object(Copy).await? else {
             return Err(Error::new(self.path.clone(), Copy, FileNotFound));
         };
         let Some(size) = head.content_length().and_then(|n| u64::try_from(n).ok()) else {
-            return Ok(false);
+            return Ok(S3CopyResult::Stream);
         };
         let Some(ranges) = Self::copy_part_ranges(size) else {
-            return Ok(false);
+            return Ok(S3CopyResult::Stream);
         };
 
         let client: Client = target.client().await;
@@ -156,10 +183,10 @@ impl<'a> S3Path<'a> {
             .ok_or_else(|| Error::from_message(target.path.clone(), Copy, "S3 sent no upload id"))?
             .to_string();
 
-        let result: Result<(), Error> = self
-            .upload_copy_parts(&client, target, &upload_id, &ranges)
+        let result: Result<S3CopyResult, Error> = self
+            .upload_copy_parts(&client, target, &upload_id, &ranges, replace)
             .await;
-        if result.is_err() {
+        if !matches!(result, Ok(S3CopyResult::Copied)) {
             let _ignored = client
                 .abort_multipart_upload()
                 .bucket(target.bucket)
@@ -168,17 +195,18 @@ impl<'a> S3Path<'a> {
                 .send()
                 .await;
         }
-        result.map(|()| true)
+        result
     }
 
-    /// Copies every byte range part and completes the multipart upload if the target does not exist.
+    /// Copies every byte range part and completes the multipart upload.
     async fn upload_copy_parts(
         self,
         client: &Client,
         target: S3Path<'_>,
         upload_id: &str,
         ranges: &[(i32, u64, u64)],
-    ) -> Result<(), Error> {
+        replace: bool,
+    ) -> Result<S3CopyResult, Error> {
         let copy_source: String = self.copy_source();
         let mut completed_parts: Vec<CompletedPart> = Vec::with_capacity(ranges.len());
         for &(part_number, start, end) in ranges {
@@ -209,22 +237,32 @@ impl<'a> S3Path<'a> {
         let upload: CompletedMultipartUpload = CompletedMultipartUpload::builder()
             .set_parts(Some(completed_parts))
             .build();
-        client
+        let mut complete = client
             .complete_multipart_upload()
             .bucket(target.bucket)
             .key(target.key)
             .upload_id(upload_id)
-            .multipart_upload(upload)
-            .if_none_match("*")
-            .send()
-            .await
-            .map(|_output| ())
-            .map_err(|error| match error.code() {
-                Some("PreconditionFailed" | "ConditionalRequestConflict") => {
-                    Error::new(target.path.clone(), Copy, FileAlreadyExists)
-                }
-                _ => Error::from_message(target.path.clone(), Copy, sdk_message(&error)),
-            })
+            .multipart_upload(upload);
+        if !replace {
+            complete = complete.if_none_match("*");
+        }
+        match complete.send().await {
+            Ok(_output) => Ok(S3CopyResult::Copied),
+            Err(error)
+                if !replace
+                    && matches!(
+                        error.code(),
+                        Some("PreconditionFailed" | "ConditionalRequestConflict")
+                    ) =>
+            {
+                Ok(S3CopyResult::AlreadyExists)
+            }
+            Err(error) => Err(Error::from_message(
+                target.path.clone(),
+                Copy,
+                sdk_message(&error),
+            )),
+        }
     }
 
     /// Maps an `UploadPartCopy` SDK error to a storage [Error].
@@ -270,13 +308,13 @@ impl<'a> S3Path<'a> {
     /// # Note
     /// - It is `TooLarge` if the file is too large to copy in one request.
     /// - R2 says so with `EntityTooLarge`. AWS S3 says so in the message of an `InvalidRequest`.
-    fn copy_error<E>(self, target: S3Path, error: E) -> Result<CopyOutcome, Error>
+    fn copy_error<E>(self, _target: S3Path, error: E, replace: bool) -> Result<CopyOutcome, Error>
     where
         E: ProvideErrorMetadata + std::error::Error,
     {
         match error.code() {
-            Some("PreconditionFailed" | "ConditionalRequestConflict") => {
-                Err(Error::new(target.path.clone(), Copy, FileAlreadyExists))
+            Some("PreconditionFailed" | "ConditionalRequestConflict") if !replace => {
+                Ok(CopyOutcome::AlreadyExists)
             }
             Some("NoSuchKey") => Err(Error::new(self.path.clone(), Copy, FileNotFound)),
             Some("EntityTooLarge") => Ok(CopyOutcome::TooLarge),
@@ -377,40 +415,41 @@ mod tests {
         let dst: S3Path = S3Path::new(&dst_path).unwrap();
 
         for code in ["PreconditionFailed", "ConditionalRequestConflict"] {
-            let error: Error = src.copy_error(dst, fake_error(code, None)).unwrap_err();
-            assert_eq!(error.path(), &dst_path);
-            assert_eq!(error.operation(), Operation::Copy);
-            assert_eq!(error.reason(), Reason::FileAlreadyExists);
+            assert_eq!(
+                src.copy_error(dst, fake_error(code, None), false).unwrap(),
+                CopyOutcome::AlreadyExists
+            );
         }
 
         let error: Error = src
-            .copy_error(dst, fake_error("NoSuchKey", None))
+            .copy_error(dst, fake_error("NoSuchKey", None), false)
             .unwrap_err();
         assert_eq!(error.path(), &src_path);
         assert_eq!(error.operation(), Operation::Copy);
         assert_eq!(error.reason(), Reason::FileNotFound);
 
-        assert!(matches!(
-            src.copy_error(dst, fake_error("EntityTooLarge", None))
+        assert_eq!(
+            src.copy_error(dst, fake_error("EntityTooLarge", None), false)
                 .unwrap(),
             CopyOutcome::TooLarge
-        ));
+        );
 
         #[cfg(feature = "s3")]
-        assert!(matches!(
+        assert_eq!(
             src.copy_error(
                 dst,
                 fake_error(
                     "InvalidRequest",
                     Some("The specified copy source is larger than the maximum allowable size"),
                 ),
+                true,
             )
             .unwrap(),
             CopyOutcome::TooLarge
-        ));
+        );
 
         let error: Error = src
-            .copy_error(dst, fake_error("AccessDenied", Some("denied")))
+            .copy_error(dst, fake_error("AccessDenied", Some("denied")), false)
             .unwrap_err();
         assert_eq!(error.path(), &src_path);
         assert_eq!(error.operation(), Operation::Copy);

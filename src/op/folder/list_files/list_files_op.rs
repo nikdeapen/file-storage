@@ -3,7 +3,7 @@ use crate::LocalListFilesOp;
 use crate::MemoryListFilesOp;
 #[cfg(any(feature = "r2", feature = "s3"))]
 use crate::S3ListFilesOp;
-use crate::{Error, FilePath};
+use crate::{Error, FilePath, GlobFilter};
 use std::fmt::{Debug, Formatter};
 use std::iter::FusedIterator;
 
@@ -11,6 +11,7 @@ use std::iter::FusedIterator;
 #[must_use]
 pub struct ListFilesOp {
     inner: ListFilesOpInner,
+    filter: Option<GlobFilter>,
 }
 
 /// A file-system-specific list-files operation.
@@ -35,7 +36,16 @@ impl ListFilesOp {
     where
         I: Into<ListFilesOpInner>,
     {
-        Self { inner: op.into() }
+        Self {
+            inner: op.into(),
+            filter: None,
+        }
+    }
+
+    /// Attaches a glob `filter` to this [ListFilesOp].
+    pub(in crate::op) fn with_filter(mut self, filter: GlobFilter) -> Self {
+        self.filter = Some(filter);
+        self
     }
 }
 
@@ -78,12 +88,18 @@ impl Iterator for ListFilesOp {
     type Item = Result<FilePath, Error>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        match &mut self.inner {
-            ListFilesOpInner::Local(op) => op.next(),
-            #[cfg(feature = "memory")]
-            ListFilesOpInner::Memory(op) => op.next(),
-            #[cfg(any(feature = "r2", feature = "s3"))]
-            ListFilesOpInner::S3(op) => op.next(),
+        loop {
+            let item = match &mut self.inner {
+                ListFilesOpInner::Local(op) => op.next(),
+                #[cfg(feature = "memory")]
+                ListFilesOpInner::Memory(op) => op.next(),
+                #[cfg(any(feature = "r2", feature = "s3"))]
+                ListFilesOpInner::S3(op) => op.next(),
+            }?;
+            match (&self.filter, &item) {
+                (Some(filter), Ok(file)) if !filter.matches_file(file.as_str()) => {}
+                _ => return Some(item),
+            }
         }
     }
 }
