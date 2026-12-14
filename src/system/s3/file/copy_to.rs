@@ -66,16 +66,18 @@ impl<'a> S3Path<'a> {
     /// # Note
     /// - Returns `Stream` if the service cannot do the copy, so the data must stream through here.
     /// - Within one R2 account and jurisdiction, or across AWS S3 regions, the data stays on S3.
+    /// - Within one MinIO endpoint, overwriting copies stay on MinIO. Create-only copies stream.
     /// - Objects over 5 GiB fall back to a multipart server-side copy (`UploadPartCopy`).
     pub(crate) fn copy_to(self, target: S3Path, replace: bool) -> Result<S3CopyResult, Error> {
-        if !self.can_server_copy(target) {
+        if !self.can_server_copy(target, replace) {
             return Ok(S3CopyResult::Stream);
         }
         RUNTIME.block_on(self.copy_to_async(target, replace))
     }
 
     /// Checks if the server can copy `self` to `target` without streaming through this process.
-    fn can_server_copy(self, target: S3Path) -> bool {
+    fn can_server_copy(self, target: S3Path, replace: bool) -> bool {
+        #[allow(unreachable_patterns)]
         match (self.service, target.service) {
             #[cfg(feature = "r2")]
             (S3Service::R2 { .. }, S3Service::R2 { .. }) => self.service == target.service,
@@ -84,8 +86,16 @@ impl<'a> S3Path<'a> {
                 self.service == target.service
                     || self.service.credentials() == target.service.credentials()
             }
-            #[cfg(all(feature = "r2", feature = "s3"))]
-            _ => false,
+            // MinIO `CopyObject` has historically ignored destination `If-None-Match: *`.
+            // Only overwriting copies use server-side `CopyObject` so create-only copies stay atomic.
+            #[cfg(feature = "minio")]
+            (S3Service::Minio { .. }, S3Service::Minio { .. }) => {
+                replace && self.service == target.service
+            }
+            _ => {
+                let _ = replace;
+                false
+            }
         }
     }
 
@@ -143,6 +153,8 @@ impl<'a> S3Path<'a> {
                 }
                 #[cfg(feature = "s3")]
                 S3Service::Aws { .. } => request.if_none_match("*").send().await,
+                #[cfg(feature = "minio")]
+                S3Service::Minio { .. } => request.if_none_match("*").send().await,
             }
         };
         result
@@ -382,6 +394,11 @@ mod tests {
         {
             format!("https://bucket.s3.us-east-1.amazonaws.com/{key}")
         }
+        #[cfg(all(not(feature = "r2"), not(feature = "s3"), feature = "minio"))]
+        {
+            crate::minio::register_endpoint("http://minio-copy-test.local:9000");
+            format!("http://minio-copy-test.local:9000/bucket/{key}")
+        }
     }
 
     fn fake_error(code: &str, message: Option<&str>) -> FakeError {
@@ -490,17 +507,18 @@ mod tests {
             StoragePath::parse("https://dst-bucket.s3.ap-northeast-1.amazonaws.com/b.txt").unwrap();
         let east: S3Path = S3Path::new(&east_path).unwrap();
         let west: S3Path = S3Path::new(&west_path).unwrap();
-        assert!(east.can_server_copy(west));
+        assert!(east.can_server_copy(west, false));
+        assert!(east.can_server_copy(west, true));
 
         S3Service::set_aws_credentials("ap-south-1", "key-a", "secret-a", None);
-        assert!(!east.can_server_copy(west));
+        assert!(!east.can_server_copy(west, false));
 
         S3Service::set_aws_credentials("ap-northeast-1", "key-a", "secret-a", None);
-        assert!(east.can_server_copy(west));
+        assert!(east.can_server_copy(west, false));
 
         S3Service::clear_aws_credentials("ap-south-1");
         S3Service::clear_aws_credentials("ap-northeast-1");
-        assert!(east.can_server_copy(west));
+        assert!(east.can_server_copy(west, false));
     }
 
     #[cfg(feature = "r2")]
@@ -512,6 +530,30 @@ mod tests {
             StoragePath::parse("https://accountb.r2.cloudflarestorage.com/bucket/b.txt").unwrap();
         let a: S3Path = S3Path::new(&a_path).unwrap();
         let b: S3Path = S3Path::new(&b_path).unwrap();
-        assert!(!a.can_server_copy(b));
+        assert!(!a.can_server_copy(b, false));
+        assert!(!a.can_server_copy(b, true));
+    }
+
+    #[cfg(feature = "minio")]
+    #[test]
+    fn minio_server_copy_only_when_overwriting_same_endpoint() {
+        crate::minio::register_endpoint("http://minio-copy-a.local:9000");
+        crate::minio::register_endpoint("http://minio-copy-b.local:9000");
+        let a1_path: StoragePath =
+            StoragePath::parse("http://minio-copy-a.local:9000/bucket/a.txt").unwrap();
+        let a2_path: StoragePath =
+            StoragePath::parse("http://minio-copy-a.local:9000/bucket/b.txt").unwrap();
+        let b_path: StoragePath =
+            StoragePath::parse("http://minio-copy-b.local:9000/bucket/b.txt").unwrap();
+        let a1: S3Path = S3Path::new(&a1_path).unwrap();
+        let a2: S3Path = S3Path::new(&a2_path).unwrap();
+        let b: S3Path = S3Path::new(&b_path).unwrap();
+
+        assert!(!a1.can_server_copy(a2, false));
+        assert!(a1.can_server_copy(a2, true));
+        assert!(!a1.can_server_copy(b, true));
+
+        crate::minio::unregister_endpoint("http://minio-copy-a.local:9000");
+        crate::minio::unregister_endpoint("http://minio-copy-b.local:9000");
     }
 }

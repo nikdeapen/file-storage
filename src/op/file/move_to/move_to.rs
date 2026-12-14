@@ -1,6 +1,6 @@
 use crate::Operation::Move;
 use crate::Reason::FileAlreadyExists;
-#[cfg(any(feature = "memory", feature = "r2", feature = "s3"))]
+#[cfg(any(feature = "memory", feature = "minio", feature = "r2", feature = "s3"))]
 use crate::Reason::UnsupportedOperation;
 use crate::{Backend, Error, FilePath};
 
@@ -63,7 +63,7 @@ impl FilePath {
             (Backend::Local(source), Backend::Local(target)) => source.move_to(target, replace),
             #[cfg(feature = "memory")]
             (Backend::Memory(source), Backend::Memory(target)) => source.move_to(target, replace),
-            #[cfg(any(feature = "memory", feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "memory", feature = "minio", feature = "r2", feature = "s3"))]
             _ => Err(Error::new(self.clone(), Move, UnsupportedOperation)),
         }
     }

@@ -98,6 +98,11 @@ mod tests {
         let url: &str = "https://account.r2.cloudflarestorage.com/bucket/dir/";
         #[cfg(all(not(feature = "r2"), feature = "s3"))]
         let url: &str = "https://bucket.s3.us-east-1.amazonaws.com/dir/";
+        #[cfg(all(not(feature = "r2"), not(feature = "s3"), feature = "minio"))]
+        let url: &str = {
+            crate::minio::register_endpoint("http://minio-delete-test.local:9000");
+            "http://minio-delete-test.local:9000/bucket/dir/"
+        };
         StoragePath::parse(url).unwrap()
     }
 

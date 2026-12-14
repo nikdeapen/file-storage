@@ -36,7 +36,7 @@ impl FilePath {
             Backend::Memory(path) => path
                 .write_if_not_exists()
                 .map(|op| op.map(|op| WriteOp::new(self.clone(), op))),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             Backend::S3(path) => path
                 .write_if_not_exists()
                 .map(|op| op.map(|op| WriteOp::new(self.clone(), op))),

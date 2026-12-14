@@ -16,7 +16,7 @@ impl FilePath {
     /// # Note
     /// - Local files have no versions. It fails with `UnsupportedOperation`.
     #[cfg_attr(
-        not(any(feature = "memory", feature = "r2", feature = "s3")),
+        not(any(feature = "memory", feature = "minio", feature = "r2", feature = "s3")),
         allow(unused_variables)
     )]
     pub fn overwrite_with_headers_if_unchanged<D>(
@@ -34,7 +34,7 @@ impl FilePath {
             Backend::Memory(path) => {
                 path.overwrite_with_headers_if_unchanged(data.as_ref(), headers, version)
             }
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             Backend::S3(path) => {
                 path.overwrite_with_headers_if_unchanged(data.as_ref(), headers, version)
             }

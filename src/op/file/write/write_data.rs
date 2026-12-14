@@ -36,7 +36,7 @@ impl FilePath {
             Backend::Memory(path) => {
                 path.write_with_headers_if_not_exists(data.as_ref(), &Headers::new())
             }
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.write_data_if_not_exists(data),
         }
     }

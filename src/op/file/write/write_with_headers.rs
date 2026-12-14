@@ -33,7 +33,7 @@ impl FilePath {
     /// - The local file system ignores the headers.
     /// - A local folder at the path is an error.
     #[cfg_attr(
-        not(any(feature = "memory", feature = "r2", feature = "s3")),
+        not(any(feature = "memory", feature = "minio", feature = "r2", feature = "s3")),
         allow(unused_variables)
     )]
     pub fn write_with_headers_if_not_exists<D>(
@@ -48,7 +48,7 @@ impl FilePath {
             Backend::Local(path) => path.write_data_if_not_exists(data.as_ref()),
             #[cfg(feature = "memory")]
             Backend::Memory(path) => path.write_with_headers_if_not_exists(data.as_ref(), headers),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.write_with_headers_if_not_exists(data, headers),
         }
     }

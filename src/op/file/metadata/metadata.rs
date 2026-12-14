@@ -24,7 +24,7 @@ impl FilePath {
             Backend::Local(path) => path.metadata_if_exists(),
             #[cfg(feature = "memory")]
             Backend::Memory(path) => path.metadata_if_exists(),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.metadata_if_exists(),
         }
     }

@@ -1,7 +1,7 @@
 #[cfg(feature = "memory")]
 use crate::MemoryPath;
 use crate::Reason::UnknownFileSystem;
-#[cfg(any(feature = "r2", feature = "s3"))]
+#[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
 use crate::S3Path;
 use crate::{Error, LocalPath, Operation, StoragePath};
 
@@ -15,8 +15,8 @@ pub(crate) enum Backend<'a> {
     #[cfg(feature = "memory")]
     Memory(MemoryPath<'a>),
 
-    /// An object store with the S3 API, such as Cloudflare R2 or AWS S3.
-    #[cfg(any(feature = "r2", feature = "s3"))]
+    /// An object store with the S3 API, such as Cloudflare R2, AWS S3 or MinIO.
+    #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
     S3(S3Path<'a>),
 }
 
@@ -37,7 +37,7 @@ impl<'a> Backend<'a> {
             return Ok(Self::Memory(memory));
         }
 
-        #[cfg(any(feature = "r2", feature = "s3"))]
+        #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
         if let Some(s3) = S3Path::new(path) {
             return Ok(Self::S3(s3));
         }

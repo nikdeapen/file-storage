@@ -1,7 +1,7 @@
 use crate::LocalListOp;
 #[cfg(feature = "memory")]
 use crate::MemoryListOp;
-#[cfg(any(feature = "r2", feature = "s3"))]
+#[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
 use crate::S3ListOp;
 use crate::{Error, FolderEntry, GlobFilter};
 use std::fmt::{Debug, Formatter};
@@ -24,7 +24,7 @@ pub(in crate::op) enum ListOpInner {
     Memory(MemoryListOp),
 
     /// An S3 API list operation, such as on Cloudflare R2 or AWS S3.
-    #[cfg(any(feature = "r2", feature = "s3"))]
+    #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
     S3(S3ListOp),
 }
 
@@ -62,7 +62,7 @@ impl From<MemoryListOp> for ListOpInner {
     }
 }
 
-#[cfg(any(feature = "r2", feature = "s3"))]
+#[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
 impl From<S3ListOp> for ListOpInner {
     fn from(op: S3ListOp) -> Self {
         Self::S3(op)
@@ -75,7 +75,7 @@ impl Debug for ListOp {
             ListOpInner::Local(op) => op.root(),
             #[cfg(feature = "memory")]
             ListOpInner::Memory(op) => op.root(),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             ListOpInner::S3(op) => op.root(),
         };
         f.debug_struct("ListOp")
@@ -93,7 +93,7 @@ impl Iterator for ListOp {
                 ListOpInner::Local(op) => op.next(),
                 #[cfg(feature = "memory")]
                 ListOpInner::Memory(op) => op.next(),
-                #[cfg(any(feature = "r2", feature = "s3"))]
+                #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
                 ListOpInner::S3(op) => op.next(),
             }?;
             match (&self.filter, &item) {

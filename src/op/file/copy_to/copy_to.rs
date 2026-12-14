@@ -1,7 +1,7 @@
 #[cfg(feature = "memory")]
 use crate::MemoryPath;
 use crate::{Backend, Error, FilePath, Operation, ReadOp, Reason, WriteOp};
-#[cfg(any(feature = "r2", feature = "s3"))]
+#[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
 use crate::{S3CopyResult, S3Path};
 use std::io::{Read, Write};
 
@@ -46,7 +46,7 @@ impl FilePath {
         {
             return path.copy_to(target, false);
         }
-        #[cfg(any(feature = "r2", feature = "s3"))]
+        #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
         if let (Some(path), Some(target)) = (S3Path::new(self.path()), S3Path::new(target.path())) {
             match path.copy_to(target, false)? {
                 S3CopyResult::Copied => return Ok(true),
@@ -75,7 +75,7 @@ impl FilePath {
             path.copy_to(target, true)?;
             return Ok(());
         }
-        #[cfg(any(feature = "r2", feature = "s3"))]
+        #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
         if let (Some(path), Some(target)) = (S3Path::new(self.path()), S3Path::new(target.path())) {
             if matches!(path.copy_to(target, true)?, S3CopyResult::Copied) {
                 return Ok(());

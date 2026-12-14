@@ -177,6 +177,11 @@ mod tests {
         let url: &str = "https://account.r2.cloudflarestorage.com/bucket/file.txt";
         #[cfg(all(not(feature = "r2"), feature = "s3"))]
         let url: &str = "https://bucket.s3.us-east-1.amazonaws.com/file.txt";
+        #[cfg(all(not(feature = "r2"), not(feature = "s3"), feature = "minio"))]
+        let url: &str = {
+            crate::minio::register_endpoint("http://minio-get-test.local:9000");
+            "http://minio-get-test.local:9000/bucket/file.txt"
+        };
         StoragePath::parse(url).unwrap()
     }
 

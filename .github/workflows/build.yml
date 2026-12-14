@@ -19,6 +19,9 @@ jobs:
           - name: memory
             os: ubuntu-latest
             features: "--features memory"
+          - name: minio
+            os: ubuntu-latest
+            features: "--features minio"
           - name: r2
             os: ubuntu-latest
             features: "--features r2"

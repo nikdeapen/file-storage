@@ -26,34 +26,48 @@ pub(crate) struct S3Path<'a> {
 impl<'a> S3Path<'a> {
     //! Constants
 
-    /// The `https://` path prefix. (all paths must use `https`)
+    /// The `https://` path prefix.
     const HTTPS_PREFIX: &'static str = "https://";
 
+    /// The `http://` path prefix.
+    #[cfg(feature = "minio")]
+    const HTTP_PREFIX: &'static str = "http://";
+
     /// The Cloudflare R2 host after the account id and the optional jurisdiction.
+    #[cfg(feature = "r2")]
     const R2_HOST: &'static str = ".r2.cloudflarestorage.com";
 
     /// The AWS host after the bucket, `s3` and the region.
+    #[cfg(feature = "s3")]
     const AWS_HOST: &'static str = ".amazonaws.com";
 }
 
 impl<'a> S3Path<'a> {
     //! Parse
 
-    /// Checks if the `path` is a URL on a Cloudflare R2 or AWS S3 host.
+    /// Checks if the `path` is a URL on a supported S3-compatible host.
     ///
     /// # Note
     /// - It only checks the scheme and host. `parse` can still reject the path.
-    /// - Each host needs its feature, `r2` or `s3`.
+    /// - Each host needs its feature (`r2`, `s3` or `minio`).
     pub(crate) fn is_s3_url(path: &str) -> bool {
-        let rest: &str = match path.split_once("://") {
-            Some(("http" | "https", rest)) => rest,
+        let (scheme, rest) = match path.split_once("://") {
+            Some((scheme @ ("http" | "https"), rest)) => (scheme, rest),
             _ => return false,
         };
         let authority: &str = rest.split(['/', '?', '#']).next().unwrap_or(rest);
         let host: &str = authority
             .split_once(':')
             .map_or(authority, |(host, _)| host);
-        Self::is_s3_host(host)
+        if Self::is_s3_host(host) {
+            return true;
+        }
+        #[cfg(feature = "minio")]
+        if S3Service::is_minio_endpoint(&format!("{scheme}://{authority}")) {
+            return true;
+        }
+        let _ = (scheme, host);
+        false
     }
 
     /// Checks if the `host` is a Cloudflare R2 or AWS S3 host.
@@ -61,12 +75,19 @@ impl<'a> S3Path<'a> {
     /// # Note
     /// - An AWS host is an S3 host when one of its labels is `s3`.
     fn is_s3_host(host: &str) -> bool {
-        let is_r2: bool = cfg!(feature = "r2") && host.ends_with(Self::R2_HOST);
-        let is_aws: bool = cfg!(feature = "s3")
-            && host
-                .strip_suffix(Self::AWS_HOST)
-                .is_some_and(|subdomain| subdomain.split('.').any(|label| label == "s3"));
-        is_r2 || is_aws
+        #[cfg(feature = "r2")]
+        if host.ends_with(Self::R2_HOST) {
+            return true;
+        }
+        #[cfg(feature = "s3")]
+        if host
+            .strip_suffix(Self::AWS_HOST)
+            .is_some_and(|subdomain| subdomain.split('.').any(|label| label == "s3"))
+        {
+            return true;
+        }
+        let _ = host;
+        false
     }
 
     /// Gets the base length of the S3 `path`.
@@ -82,20 +103,48 @@ impl<'a> S3Path<'a> {
     /// # Note
     /// - It is `None` if the `path` is not a valid S3 path.
     fn parse_parts(path: &str) -> Option<(S3Service<'_>, &str, &str)> {
-        let (host, rest) = path.strip_prefix(Self::HTTPS_PREFIX)?.split_once('/')?;
+        if let Some(after_https) = path.strip_prefix(Self::HTTPS_PREFIX) {
+            let (host, rest) = after_https.split_once('/')?;
 
-        #[cfg(feature = "r2")]
-        if let Some(subdomain) = host.strip_suffix(Self::R2_HOST) {
-            let endpoint: &str = &path[..Self::HTTPS_PREFIX.len() + host.len()];
-            return Self::parse_r2(endpoint, subdomain, rest);
+            #[cfg(feature = "r2")]
+            if let Some(subdomain) = host.strip_suffix(Self::R2_HOST) {
+                let endpoint: &str = &path[..Self::HTTPS_PREFIX.len() + host.len()];
+                return Self::parse_r2(endpoint, subdomain, rest);
+            }
+
+            #[cfg(feature = "s3")]
+            if let Some(subdomain) = host.strip_suffix(Self::AWS_HOST) {
+                return Self::parse_aws(subdomain, rest);
+            }
+
+            let _ = (host, rest);
         }
 
-        #[cfg(feature = "s3")]
-        if let Some(subdomain) = host.strip_suffix(Self::AWS_HOST) {
-            return Self::parse_aws(subdomain, rest);
+        #[cfg(feature = "minio")]
+        if let Some(parts) = Self::parse_minio(path) {
+            return Some(parts);
         }
 
         None
+    }
+
+    /// Splits a MinIO `path` on a registered endpoint into its service, bucket and key.
+    #[cfg(feature = "minio")]
+    fn parse_minio(path: &str) -> Option<(S3Service<'_>, &str, &str)> {
+        let prefix_len: usize = if path.starts_with(Self::HTTPS_PREFIX) {
+            Self::HTTPS_PREFIX.len()
+        } else if path.starts_with(Self::HTTP_PREFIX) {
+            Self::HTTP_PREFIX.len()
+        } else {
+            return None;
+        };
+        let (authority, rest) = path[prefix_len..].split_once('/')?;
+        let endpoint: &str = &path[..prefix_len + authority.len()];
+        if !S3Service::is_minio_endpoint(endpoint) {
+            return None;
+        }
+        let (bucket, key) = rest.split_once('/')?;
+        Self::is_name(bucket).then_some((S3Service::Minio { endpoint }, bucket, key))
     }
 
     /// Splits the `rest` of a Cloudflare R2 path after its host into its bucket and key.
@@ -258,6 +307,28 @@ mod tests {
             let expected: (S3Service, &str, &str) = (S3Service::Aws { region }, bucket, key);
             assert_eq!(S3Path::parse_parts(path), Some(expected), "{path}");
         }
+    }
+
+    #[test]
+    #[cfg(feature = "minio")]
+    fn parse_parts_minio() {
+        let endpoint: &str = "http://minio-parts-test.local:9000";
+        S3Service::register_minio_endpoint(endpoint);
+        let test_cases: [(&str, (&str, &str, &str)); 2] = [
+            (
+                "http://minio-parts-test.local:9000/bucket/folder/file.txt",
+                (endpoint, "bucket", "folder/file.txt"),
+            ),
+            (
+                "http://minio-parts-test.local:9000/bucket/",
+                (endpoint, "bucket", ""),
+            ),
+        ];
+        for (path, (endpoint, bucket, key)) in test_cases {
+            let expected: (S3Service, &str, &str) = (S3Service::Minio { endpoint }, bucket, key);
+            assert_eq!(S3Path::parse_parts(path), Some(expected), "{path}");
+        }
+        S3Service::unregister_minio_endpoint(endpoint);
     }
 
     #[test]

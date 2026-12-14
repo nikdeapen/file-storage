@@ -174,6 +174,11 @@ mod tests {
         {
             "https://bucket.s3.us-east-1.amazonaws.com/"
         }
+        #[cfg(all(not(feature = "r2"), not(feature = "s3"), feature = "minio"))]
+        {
+            crate::minio::register_endpoint("http://minio-list-test.local:9000");
+            "http://minio-list-test.local:9000/bucket/"
+        }
     }
 
     #[test]

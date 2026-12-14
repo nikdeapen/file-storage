@@ -34,7 +34,7 @@ impl FilePath {
             Backend::Memory(path) => path
                 .read_range(range)
                 .map(|op| op.map(|op| ReadOp::new(self.clone(), op))),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             Backend::S3(path) => path
                 .read_range_if_exists(range)
                 .map(|op| op.map(|op| ReadOp::new(self.clone(), op))),

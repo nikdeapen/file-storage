@@ -36,7 +36,7 @@ impl FolderPath {
             Backend::Local(path) => path.list_files(prefix).map(ListFilesOp::new),
             #[cfg(feature = "memory")]
             Backend::Memory(path) => path.list_files(prefix).map(ListFilesOp::new),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.list_files(prefix).map(ListFilesOp::new),
         }
     }
@@ -75,7 +75,7 @@ impl FolderPath {
             Backend::Local(path) => path.list_files_unsorted().map(ListFilesOp::new),
             #[cfg(feature = "memory")]
             Backend::Memory(path) => path.list_files("").map(ListFilesOp::new),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.list_files("").map(ListFilesOp::new),
         }
     }

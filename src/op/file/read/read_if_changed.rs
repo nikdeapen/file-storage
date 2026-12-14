@@ -16,7 +16,7 @@ impl FilePath {
     /// - A missing file fails with `FileNotFound`.
     /// - Local files have no versions. It fails with `UnsupportedOperation`.
     #[cfg_attr(
-        not(any(feature = "memory", feature = "r2", feature = "s3")),
+        not(any(feature = "memory", feature = "minio", feature = "r2", feature = "s3")),
         allow(unused_variables)
     )]
     pub fn read_if_changed(&self, version: &FileVersion) -> Result<Option<ReadOp>, Error> {
@@ -26,7 +26,7 @@ impl FilePath {
             Backend::Memory(path) => Ok(path
                 .read_if_changed(version)?
                 .map(|op| ReadOp::new(self.clone(), op))),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             Backend::S3(path) => Ok(path
                 .read_if_changed(version)?
                 .map(|op| ReadOp::new(self.clone(), op))),

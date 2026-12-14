@@ -15,7 +15,7 @@ impl FilePath {
     /// - Hard links to the old local file keep the old data.
     /// - A local folder at the path is an error.
     #[cfg_attr(
-        not(any(feature = "memory", feature = "r2", feature = "s3")),
+        not(any(feature = "memory", feature = "minio", feature = "r2", feature = "s3")),
         allow(unused_variables)
     )]
     pub fn overwrite_with_headers<D>(&self, data: D, headers: &Headers) -> Result<(), Error>
@@ -26,7 +26,7 @@ impl FilePath {
             Backend::Local(path) => path.overwrite(data.as_ref()),
             #[cfg(feature = "memory")]
             Backend::Memory(path) => path.overwrite_with_headers(data.as_ref(), headers),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.overwrite_with_headers(data, headers),
         }
     }

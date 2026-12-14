@@ -20,7 +20,7 @@ impl FilePath {
             Backend::Local(path) => path.overwrite_op().map(|op| WriteOp::new(self.clone(), op)),
             #[cfg(feature = "memory")]
             Backend::Memory(path) => Ok(WriteOp::new(self.clone(), path.overwrite_op())),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             Backend::S3(path) => Ok(WriteOp::new(self.clone(), path.overwrite_op())),
         }
     }
