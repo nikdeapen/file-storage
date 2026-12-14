@@ -32,6 +32,8 @@ impl FolderPath {
         let prefix: &str = prefix.as_ref();
         match Backend::of(self.path(), List)? {
             Backend::Local(path) => path.list(prefix).map(ListOp::new),
+            #[cfg(feature = "memory")]
+            Backend::Memory(path) => path.list(prefix).map(ListOp::new),
             #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.list(prefix).map(ListOp::new),
         }

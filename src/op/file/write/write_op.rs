@@ -1,3 +1,5 @@
+#[cfg(feature = "memory")]
+use crate::MemoryWriteOp;
 use crate::Operation;
 use crate::Reason::FileAlreadyExists;
 #[cfg(any(feature = "r2", feature = "s3"))]
@@ -37,6 +39,10 @@ pub(in crate::op) enum WriteOpInner {
     /// A local write operation.
     Local(LocalWriteOp),
 
+    /// An in-memory write operation.
+    #[cfg(feature = "memory")]
+    Memory(MemoryWriteOp),
+
     /// An S3 API write operation, such as on Cloudflare R2 or AWS S3.
     #[cfg(any(feature = "r2", feature = "s3"))]
     S3(S3WriteOp),
@@ -63,6 +69,13 @@ impl From<LocalWriteOp> for WriteOpInner {
     }
 }
 
+#[cfg(feature = "memory")]
+impl From<MemoryWriteOp> for WriteOpInner {
+    fn from(op: MemoryWriteOp) -> Self {
+        Self::Memory(op)
+    }
+}
+
 #[cfg(any(feature = "r2", feature = "s3"))]
 impl From<S3WriteOp> for WriteOpInner {
     fn from(op: S3WriteOp) -> Self {
@@ -82,6 +95,8 @@ impl io::Write for WriteOp {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         match &mut self.inner {
             WriteOpInner::Local(op) => op.write(buf),
+            #[cfg(feature = "memory")]
+            WriteOpInner::Memory(op) => op.write(buf),
             #[cfg(any(feature = "r2", feature = "s3"))]
             WriteOpInner::S3(op) => op.write(buf),
         }
@@ -94,6 +109,8 @@ impl io::Write for WriteOp {
     fn flush(&mut self) -> io::Result<()> {
         match &mut self.inner {
             WriteOpInner::Local(op) => op.flush(),
+            #[cfg(feature = "memory")]
+            WriteOpInner::Memory(op) => op.flush(),
             #[cfg(any(feature = "r2", feature = "s3"))]
             WriteOpInner::S3(op) => op.flush(),
         }
@@ -113,6 +130,8 @@ impl WriteOp {
             WriteOpInner::Local(_) => {
                 let _ = headers;
             }
+            #[cfg(feature = "memory")]
+            WriteOpInner::Memory(op) => op.set_headers(headers),
             #[cfg(any(feature = "r2", feature = "s3"))]
             WriteOpInner::S3(op) => op.set_headers(headers),
         }
@@ -139,6 +158,8 @@ impl WriteOp {
             WriteOpInner::Local(_) => {
                 let _ = size;
             }
+            #[cfg(feature = "memory")]
+            WriteOpInner::Memory(op) => op.set_size_hint(size),
             #[cfg(any(feature = "r2", feature = "s3"))]
             WriteOpInner::S3(op) => op.set_size_hint(size),
         }
@@ -162,6 +183,8 @@ impl WriteOp {
     pub fn close(self) -> Result<(), Error> {
         let result: io::Result<()> = match self.inner {
             WriteOpInner::Local(op) => op.close(),
+            #[cfg(feature = "memory")]
+            WriteOpInner::Memory(op) => op.close(),
             #[cfg(any(feature = "r2", feature = "s3"))]
             WriteOpInner::S3(op) => op.close(),
         };

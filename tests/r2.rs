@@ -38,7 +38,7 @@ fn file() -> Result<(), Box<dyn Error>> {
     let folder: FolderPath = test_folder("file")?;
     let file: FilePath = folder.clone_append("test.file").into_file()?;
 
-    file_util::test_file(&file, false)?;
+    file_util::test_file(&file, false, false)?;
 
     folder.delete_files()?;
     Ok(())

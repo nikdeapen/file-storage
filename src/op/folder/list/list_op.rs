@@ -1,4 +1,6 @@
 use crate::LocalListOp;
+#[cfg(feature = "memory")]
+use crate::MemoryListOp;
 #[cfg(any(feature = "r2", feature = "s3"))]
 use crate::S3ListOp;
 use crate::{Error, FolderEntry};
@@ -15,6 +17,10 @@ pub struct ListOp {
 pub(in crate::op) enum ListOpInner {
     /// A local list operation.
     Local(LocalListOp),
+
+    /// An in-memory list operation.
+    #[cfg(feature = "memory")]
+    Memory(MemoryListOp),
 
     /// An S3 API list operation, such as on Cloudflare R2 or AWS S3.
     #[cfg(any(feature = "r2", feature = "s3"))]
@@ -39,6 +45,13 @@ impl From<LocalListOp> for ListOpInner {
     }
 }
 
+#[cfg(feature = "memory")]
+impl From<MemoryListOp> for ListOpInner {
+    fn from(op: MemoryListOp) -> Self {
+        Self::Memory(op)
+    }
+}
+
 #[cfg(any(feature = "r2", feature = "s3"))]
 impl From<S3ListOp> for ListOpInner {
     fn from(op: S3ListOp) -> Self {
@@ -50,6 +63,8 @@ impl Debug for ListOp {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         let folder = match &self.inner {
             ListOpInner::Local(op) => op.root(),
+            #[cfg(feature = "memory")]
+            ListOpInner::Memory(op) => op.root(),
             #[cfg(any(feature = "r2", feature = "s3"))]
             ListOpInner::S3(op) => op.root(),
         };
@@ -65,6 +80,8 @@ impl Iterator for ListOp {
     fn next(&mut self) -> Option<Self::Item> {
         match &mut self.inner {
             ListOpInner::Local(op) => op.next(),
+            #[cfg(feature = "memory")]
+            ListOpInner::Memory(op) => op.next(),
             #[cfg(any(feature = "r2", feature = "s3"))]
             ListOpInner::S3(op) => op.next(),
         }

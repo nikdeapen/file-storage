@@ -11,6 +11,7 @@ file-storage = "0.11.0"
 ### Primary Features
 
 ```text
+memory      # enables the in-memory file system for testing (no extra dependencies)
 r2          # enables Cloudflare R2 storage via the AWS SDK (uses tokio)
 s3          # enables AWS S3 storage via the AWS SDK (uses tokio)
 serde       # enables serde Serialize and Deserialize for path types
@@ -34,12 +35,14 @@ Paths are parsed with `StoragePath::parse(path)`. The path format determines the
   `https://{account_id}.eu.r2.cloudflarestorage.com/{bucket}/`.
 - A URL like `https://{bucket}.s3.{region}.amazonaws.com/` is an AWS S3 path. It needs the `s3`
   feature.
+- A URL like `memory://{store}/` is an in-memory path. It needs the `memory` feature.
 
 Cloudflare R2 and AWS S3 paths are both S3 paths. The rest of this page says S3 for both.
 
-A UNC share or an S3 bucket written without its last separator gets one. `\\server\share` parses
-as `\\server\share\`. An incomplete or invalid Windows path fails with `InvalidInput`. So does an
-invalid URL on an R2 or AWS S3 host, with its feature. Any other path fails with `Unsupported`.
+A UNC share, an S3 bucket or an in-memory store written without its last separator gets one.
+`\\server\share` parses as `\\server\share\`. An incomplete or invalid Windows path fails with
+`InvalidInput`. So does an invalid URL for R2, AWS S3 or the in-memory file system, with its
+feature. Any other path fails with `Unsupported`.
 
 Local paths only work on a matching host. A Windows path on Unix fails with `UnknownFileSystem`, as
 does a Unix path on Windows.
@@ -118,9 +121,9 @@ file can come from one version. Both are one atomic request on S3. Local files f
 within AWS S3 (including across regions with the same credentials), S3 copies the data itself, using
 multipart copies for objects over 5 GiB. Any other copy streams the data through the process.
 
-`move_to` is atomic. It only moves a file within one local file system and fails with
-`UnsupportedOperation` anywhere else. `move_to_non_atomic` copies and then deletes where a single
-rename is not possible. Neither move replaces an existing target.
+`move_to` is atomic. It moves a file within one local file system or one in-memory store and fails
+with `UnsupportedOperation` anywhere else. `move_to_non_atomic` copies and then deletes where a
+single rename is not possible. Neither move replaces an existing target.
 
 ## Errors
 
@@ -175,3 +178,12 @@ them uses the default AWS credentials, such as `AWS_ACCESS_KEY_ID` and `AWS_SECR
 AWS S3 uses the default AWS credentials unless `s3::set_credentials` or `s3::set_session_credentials`
 sets credentials for a region (`s3::clear_credentials` clears them). The region comes from the path.
 A bucket name with a `.` is not supported, since it breaks the bucket's TLS certificate.
+
+## In-Memory File System
+
+With the `memory` feature, paths like `memory://{store}/folder/file.txt` store files in memory. Each
+store name is an isolated namespace. `memory::temp_folder()` creates a root folder in a fresh random
+store for tests, and `memory::clear(store)` or `memory::clear_all()` frees stored data.
+
+The in-memory backend keeps headers and versions, supports atomic `delete_if_exists`, conditional
+reads and writes, and supports atomic `move_to` within a single store.

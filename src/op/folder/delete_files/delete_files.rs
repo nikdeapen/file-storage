@@ -21,6 +21,8 @@ impl FolderPath {
     pub fn delete_files(&self) -> Result<(), Error> {
         match Backend::of(self.path(), DeleteFiles)? {
             Backend::Local(path) => path.delete_files(),
+            #[cfg(feature = "memory")]
+            Backend::Memory(path) => path.delete_files(),
             #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.delete_files(),
         }

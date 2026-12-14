@@ -24,6 +24,7 @@ module_inception = "allow"
 must_use_candidate = "warn"
 
 [features]
+memory = []
 r2 = [
     "dep:aws-config",
     "dep:aws-sdk-s3",

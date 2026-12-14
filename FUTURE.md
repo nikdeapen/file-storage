@@ -6,7 +6,6 @@
 - Add Google Cloud Storage support.
 - Add Oracle Cloud Object Storage support.
 - Add Azure Blob Storage support.
-- Add an in-memory file system for testing.
 - Add SFTP support.
 - Add custom backends.
 - Add custom S3-compatible endpoints, such as MinIO or Backblaze B2.
