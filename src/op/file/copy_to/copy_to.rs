@@ -14,9 +14,10 @@ impl FilePath {
     ///
     /// # Note
     /// - A missing file fails with `FileNotFound`, like in `read`.
-    /// - Within one Cloudflare R2 account and jurisdiction, objects up to 5 GiB stay in R2.
-    /// - Within one AWS S3 region, objects up to 5 GiB stay in S3.
-    /// - Any other copy, including larger objects, streams the data through this process.
+    /// - Within one Cloudflare R2 account and jurisdiction, the data stays in R2.
+    /// - Within AWS S3, including across regions with the same credentials, the data stays in S3.
+    /// - Objects over 5 GiB use multipart server-side copies where supported.
+    /// - Any other copy streams the data through this process.
     /// - S3 headers are copied. A local copy is a new file with default permissions.
     pub fn copy_to(&self, target: &FilePath) -> Result<(), Error> {
         Backend::of(self.path(), Operation::Copy)?;

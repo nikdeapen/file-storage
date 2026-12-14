@@ -115,8 +115,8 @@ file can come from one version. Both are one atomic request on S3. Local files f
 `UnsupportedOperation`.
 
 `copy_to` creates its target like `write` does. Within one Cloudflare R2 account and jurisdiction, or
-one AWS S3 region, S3 copies objects up to 5 GiB itself. Any other copy streams the data through the
-process.
+within AWS S3 (including across regions with the same credentials), S3 copies the data itself, using
+multipart copies for objects over 5 GiB. Any other copy streams the data through the process.
 
 `move_to` is atomic. It only moves a file within one local file system and fails with
 `UnsupportedOperation` anywhere else. `move_to_non_atomic` copies and then deletes where a single
@@ -166,11 +166,12 @@ parts big enough for the expected size.
 
 ### Cloudflare R2
 
-An account's credentials are set with `r2::set_credentials`. They are the S3 keys of an R2 API
-token. An account without them uses the default AWS credentials, such as `AWS_ACCESS_KEY_ID` and
-`AWS_SECRET_ACCESS_KEY`.
+An account's credentials are set with `r2::set_credentials` or `r2::set_session_credentials` and
+cleared with `r2::clear_credentials`. They are the S3 keys of an R2 API token. An account without
+them uses the default AWS credentials, such as `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
 
 ### AWS S3
 
-AWS S3 uses the default AWS credentials. The region comes from the path. A bucket name with a `.`
-is not supported, since it breaks the bucket's TLS certificate.
+AWS S3 uses the default AWS credentials unless `s3::set_credentials` or `s3::set_session_credentials`
+sets credentials for a region (`s3::clear_credentials` clears them). The region comes from the path.
+A bucket name with a `.` is not supported, since it breaks the bucket's TLS certificate.
