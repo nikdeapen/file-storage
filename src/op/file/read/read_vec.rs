@@ -55,6 +55,8 @@ impl FilePath {
     fn read_to_vec_from_backend(&self, target: &mut Vec<u8>) -> Result<Option<usize>, Error> {
         match Backend::of(self.path(), Read)? {
             Backend::Local(path) => path.read_to_vec_if_exists(target),
+            #[cfg(feature = "memory")]
+            Backend::Memory(path) => path.read_to_vec_if_exists(target),
             #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.read_to_vec_if_exists(target),
         }

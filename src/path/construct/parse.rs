@@ -1,3 +1,5 @@
+#[cfg(feature = "memory")]
+use crate::MemoryPath;
 #[cfg(any(feature = "r2", feature = "s3"))]
 use crate::S3Path;
 use crate::{Error, StoragePath};
@@ -17,12 +19,14 @@ impl StoragePath {
     /// - Cloudflare R2 paths need the `r2` feature.
     /// - An AWS S3 path starts with `https://{bucket}.s3.{region}.amazonaws.com/`.
     /// - AWS S3 paths need the `s3` feature.
+    /// - An in-memory path starts with `memory://{store}/`.
+    /// - In-memory paths need the `memory` feature.
     ///
     /// # Errors
     /// - A path in none of these formats fails with `Unsupported`.
     /// - An incomplete Windows path fails with `InvalidInput`.
     /// - So does a bare Windows device like `\\.\COM1`.
-    /// - With the `r2` or `s3` feature, an invalid URL on that host fails with `InvalidInput`.
+    /// - With the `r2`, `s3` or `memory` feature, an invalid path for that scheme fails with `InvalidInput`.
     ///
     /// # Example
     /// ```
@@ -44,6 +48,11 @@ impl StoragePath {
             return Ok(Self::new(path, 1, '/'));
         } else if Self::is_windows_path_str(s) {
             return Self::parse_windows(s);
+        }
+
+        #[cfg(feature = "memory")]
+        if MemoryPath::is_memory_url(s) {
+            return Self::parse_memory(path.into());
         }
 
         #[cfg(any(feature = "r2", feature = "s3"))]
@@ -123,6 +132,22 @@ impl StoragePath {
             return Self::unc_base_len(rest).map(|len| component.len() + 1 + len);
         }
         (!component.is_empty()).then_some(component.len() + 1)
+    }
+
+    /// Parses an in-memory path like `memory://{store}/...`.
+    ///
+    /// # Note
+    /// - A store URL without its last `/` gets one. It is the store's root folder.
+    #[cfg(feature = "memory")]
+    fn parse_memory(mut path: String) -> Result<Self, io::Error> {
+        if MemoryPath::base_len(&path).is_none()
+            && MemoryPath::base_len(&format!("{path}/")).is_some()
+        {
+            path.push('/');
+        }
+        let base_len: usize =
+            MemoryPath::base_len(&path).ok_or_else(|| Error::invalid_path(&path))?;
+        Ok(Self::new(path, base_len, '/'))
     }
 
     /// Parses an S3 path, such as on Cloudflare R2 or AWS S3.
@@ -454,6 +479,53 @@ mod tests {
     #[test]
     fn parse_aws_without_feature_is_unsupported() {
         let path: &str = "https://bucket.s3.us-east-1.amazonaws.com/file.txt";
+        let error: io::Error = StoragePath::parse(path).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::Unsupported);
+    }
+
+    #[cfg(feature = "memory")]
+    #[test]
+    fn parse_memory() {
+        let path: StoragePath = StoragePath::parse("memory://test-store/folder/file.txt").unwrap();
+        assert_eq!(path.base_path(), "memory://test-store/");
+        assert_eq!(path.relative_path(), "folder/file.txt");
+        assert_eq!(path.file_separator(), '/');
+        assert!(path.is_file());
+    }
+
+    #[cfg(feature = "memory")]
+    #[test]
+    fn parse_memory_store_without_slash() {
+        let path: StoragePath = StoragePath::parse("memory://test_store.1").unwrap();
+        assert_eq!(path.as_str(), "memory://test_store.1/");
+        assert_eq!(path.base_path(), "memory://test_store.1/");
+        assert_eq!(path.relative_path(), "");
+        assert!(path.is_folder());
+    }
+
+    #[cfg(feature = "memory")]
+    #[test]
+    fn parse_memory_invalid_is_invalid_input() {
+        for path in [
+            "memory://",
+            "memory:///",
+            "memory:///file.txt",
+            "memory://./file.txt",
+            "memory://../file.txt",
+            "memory://bad name/file.txt",
+            "memory://store?x",
+            "memory://store#x",
+            "memory://store:80/file.txt",
+        ] {
+            let error: io::Error = StoragePath::parse(path).unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::InvalidInput, "{path}");
+        }
+    }
+
+    #[cfg(not(feature = "memory"))]
+    #[test]
+    fn parse_memory_without_feature_is_unsupported() {
+        let path: &str = "memory://store/file.txt";
         let error: io::Error = StoragePath::parse(path).unwrap_err();
         assert_eq!(error.kind(), ErrorKind::Unsupported);
     }

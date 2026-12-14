@@ -11,7 +11,11 @@ use std::ops::Bound;
 type Bounds = (Bound<u64>, Bound<u64>);
 
 /// Tests the operations on the `file`.
-pub fn test_file(file: &FilePath, test_delete_if_exists: bool) -> Result<(), Box<dyn Error>> {
+pub fn test_file(
+    file: &FilePath,
+    test_delete_if_exists: bool,
+    supports_atomic_move: bool,
+) -> Result<(), Box<dyn Error>> {
     exists(file)?;
     metadata(file)?;
     delete(file, test_delete_if_exists)?;
@@ -31,7 +35,7 @@ pub fn test_file(file: &FilePath, test_delete_if_exists: bool) -> Result<(), Box
     write_op_with_headers(file)?;
     overwrite_if_unchanged(file)?;
     copy_to(file)?;
-    move_to(file)?;
+    move_to(file, supports_atomic_move)?;
     Ok(())
 }
 
@@ -512,10 +516,7 @@ fn copy_to(file: &FilePath) -> Result<(), Box<dyn Error>> {
 }
 
 /// Tests the `move_to` functions on the `file`.
-///
-/// # Note
-/// - Only a local move is atomic. Any other needs `move_to_non_atomic`.
-fn move_to(file: &FilePath) -> Result<(), Box<dyn Error>> {
+fn move_to(file: &FilePath, supports_atomic_move: bool) -> Result<(), Box<dyn Error>> {
     let target: FilePath = file.path().clone().with_appended(".moved").into_file()?;
     file.delete()?;
     target.delete()?;
@@ -534,7 +535,7 @@ fn move_to(file: &FilePath) -> Result<(), Box<dyn Error>> {
     assert_eq!(target.read_as_string()?, "other");
     target.delete()?;
 
-    if file.is_local_path() {
+    if supports_atomic_move {
         file.move_to(&target)?;
     } else {
         let reason: Reason = file.move_to(&target).unwrap_err().reason();

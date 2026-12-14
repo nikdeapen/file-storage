@@ -1,3 +1,5 @@
+#[cfg(feature = "memory")]
+use crate::MemoryPath;
 #[cfg(any(feature = "r2", feature = "s3"))]
 use crate::S3Path;
 use crate::{Backend, Error, FilePath, Operation, ReadOp, WriteOp};
@@ -22,6 +24,12 @@ impl FilePath {
     pub fn copy_to(&self, target: &FilePath) -> Result<(), Error> {
         Backend::of(self.path(), Operation::Copy)?;
         Backend::of(target.path(), Operation::Copy)?;
+        #[cfg(feature = "memory")]
+        if let (Some(path), Some(target)) =
+            (MemoryPath::new(self.path()), MemoryPath::new(target.path()))
+        {
+            return path.copy_to(target);
+        }
         #[cfg(any(feature = "r2", feature = "s3"))]
         if let (Some(path), Some(target)) = (S3Path::new(self.path()), S3Path::new(target.path())) {
             if path.copy_to(target)? {

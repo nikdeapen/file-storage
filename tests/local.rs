@@ -21,7 +21,7 @@ mod tests {
     #[test]
     fn file() -> Result<(), Box<dyn Error>> {
         let file: FilePath = FilePath::temp()?;
-        file_util::test_file(&file, true)?;
+        file_util::test_file(&file, true, true)?;
         file.delete()?;
         Ok(())
     }
@@ -65,7 +65,7 @@ mod tests {
         let verbatim: FolderPath = StoragePath::parse(real)?.make_folder();
         assert!(verbatim.as_str().starts_with("\\\\?\\"), "{verbatim}");
 
-        file_util::test_file(&verbatim.clone_append("file").into_file()?, true)?;
+        file_util::test_file(&verbatim.clone_append("file").into_file()?, true, true)?;
         folder_util::list(&verbatim)?;
         folder_util::list_files(&verbatim)?;
         folder_util::list_files_with_prefix(&verbatim)?;

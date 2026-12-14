@@ -14,6 +14,9 @@ use system::*;
 
 mod system;
 
+#[cfg(feature = "memory")]
+pub mod memory;
+
 #[cfg(feature = "r2")]
 pub mod r2;
 

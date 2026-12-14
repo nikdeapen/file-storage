@@ -1,3 +1,5 @@
+#[cfg(feature = "memory")]
+use crate::Headers;
 use crate::Operation::Write;
 use crate::{Backend, Error, FilePath};
 
@@ -30,6 +32,10 @@ impl FilePath {
     {
         match Backend::of(self.path(), Write)? {
             Backend::Local(path) => path.write_data_if_not_exists(data.as_ref()),
+            #[cfg(feature = "memory")]
+            Backend::Memory(path) => {
+                path.write_with_headers_if_not_exists(data.as_ref(), &Headers::new())
+            }
             #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.write_data_if_not_exists(data),
         }

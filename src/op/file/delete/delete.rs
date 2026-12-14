@@ -16,6 +16,8 @@ impl FilePath {
     pub fn delete(&self) -> Result<(), Error> {
         match Backend::of(self.path(), Delete)? {
             Backend::Local(path) => path.delete_if_exists().map(|_existed| ()),
+            #[cfg(feature = "memory")]
+            Backend::Memory(path) => path.delete_if_exists().map(|_existed| ()),
             #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.delete(),
         }
@@ -34,6 +36,8 @@ impl FilePath {
     pub fn delete_if_exists(&self) -> Result<bool, Error> {
         match Backend::of(self.path(), Delete)? {
             Backend::Local(path) => path.delete_if_exists(),
+            #[cfg(feature = "memory")]
+            Backend::Memory(path) => path.delete_if_exists(),
             #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(_) => Err(Error::new(self.clone(), Delete, UnsupportedOperation)),
         }
