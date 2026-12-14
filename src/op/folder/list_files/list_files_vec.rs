@@ -36,6 +36,19 @@ impl FolderPath {
         Ok(target)
     }
 
+    /// Lists the files matching the glob `pattern` as a sorted `Vec`.
+    ///
+    /// # Note
+    /// - See `list_files_with_glob` for pattern syntax and sorting.
+    pub fn list_files_with_glob_as_vec<S>(&self, pattern: S) -> Result<Vec<FilePath>, Error>
+    where
+        S: AsRef<str>,
+    {
+        let mut target: Vec<FilePath> = Vec::default();
+        self.list_files_with_glob_to_vec(pattern, &mut target)?;
+        Ok(target)
+    }
+
     /// Lists the files in the folder to the end of the `target` `Vec`.
     ///
     /// # Note
@@ -61,6 +74,23 @@ impl FolderPath {
         S: AsRef<str>,
     {
         Self::append_files(self.list_files_with_prefix(prefix)?, target)
+    }
+
+    /// Lists the files matching the glob `pattern` to the end of the `target` `Vec`.
+    ///
+    /// # Note
+    /// - It returns the number of files listed.
+    /// - Only the listed files are sorted, not the whole `target`. See `list_files_with_glob`.
+    /// - On error the `target` is left as it was.
+    pub fn list_files_with_glob_to_vec<S>(
+        &self,
+        pattern: S,
+        target: &mut Vec<FilePath>,
+    ) -> Result<usize, Error>
+    where
+        S: AsRef<str>,
+    {
+        Self::append_files(self.list_files_with_glob(pattern)?, target)
     }
 
     /// Lists the files in the folder to the end of the `target` `Vec` in any order.

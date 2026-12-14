@@ -179,6 +179,11 @@ impl<'a> S3Path<'a> {
             key,
         })
     }
+
+    /// Checks if `self` and `other` refer to the same S3 object.
+    pub(crate) fn is_same_object(self, other: S3Path<'_>) -> bool {
+        self.service == other.service && self.bucket == other.bucket && self.key == other.key
+    }
 }
 
 impl<'a> S3Path<'a> {

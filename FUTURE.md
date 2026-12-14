@@ -12,9 +12,7 @@
 
 ## Operations
 
-- Add filtered listing by a glob pattern.
 - Add appending to a file.
-- Add `copy_to_if_not_exists`, `move_to_if_not_exists` and overwriting copy or move variants.
 
 ## Path
 

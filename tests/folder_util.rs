@@ -51,8 +51,10 @@ fn list_names(folder: &FolderPath) -> Result<Vec<String>, Box<dyn Error>> {
 /// Tests the operations on the `folder`.
 pub fn test_folder(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
     list(folder)?;
+    list_with_glob(folder)?;
     list_files(folder)?;
     list_files_with_prefix(folder)?;
+    list_files_with_glob(folder)?;
     delete_files(folder)
 }
 
@@ -162,6 +164,66 @@ pub fn list_files_with_prefix(folder: &FolderPath) -> Result<(), Box<dyn Error>>
         let files: Vec<FilePath> = folder.list_files_with_prefix_as_vec(&prefix)?;
         assert_eq!(names(folder, &files), expected, "{prefix}");
     }
+
+    folder.delete_files()?;
+    Ok(())
+}
+
+/// Tests the `list_with_glob` function on the `folder`.
+pub fn list_with_glob(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
+    folder.delete_files()?;
+    write_files(folder)?;
+
+    let test_cases: [(&str, &[&str]); 5] = [
+        ("*.txt", &["b.txt"]),
+        ("b*", &["b.txt", "b/"]),
+        ("*/", &["b/"]),
+        ("b/*", &["b/a", "b/b", "b/c"]),
+        ("b/[ac]", &["b/a", "b/c"]),
+    ];
+    for (pattern, expected) in test_cases {
+        let entries: Vec<FolderEntry> = folder.list_with_glob_as_vec(pattern)?;
+        let actual: Vec<String> = entries
+            .iter()
+            .map(|entry| name(folder, entry.path().as_str()))
+            .collect();
+        assert_eq!(actual, expected, "{pattern}");
+    }
+
+    let invalid = folder.list_with_glob("[unclosed").unwrap_err();
+    assert_eq!(
+        std::io::Error::from(invalid).kind(),
+        std::io::ErrorKind::InvalidInput
+    );
+
+    folder.delete_files()?;
+    Ok(())
+}
+
+/// Tests the `list_files_with_glob` function on the `folder`.
+pub fn list_files_with_glob(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
+    folder.delete_files()?;
+    write_files(folder)?;
+
+    let test_cases: [(&str, &[&str]); 7] = [
+        ("**", FILES),
+        ("*.txt", &["b.txt"]),
+        ("**/a", &["a", "b/a"]),
+        ("b/*", &["b/a", "b/b", "b/c"]),
+        ("b/[ac]", &["b/a", "b/c"]),
+        ("[ac]", &["a", "c"]),
+        ("b/**", &["b/a", "b/b", "b/c"]),
+    ];
+    for (pattern, expected) in test_cases {
+        let files: Vec<FilePath> = folder.list_files_with_glob_as_vec(pattern)?;
+        assert_eq!(names(folder, &files), expected, "{pattern}");
+    }
+
+    let invalid = folder.list_files_with_glob("[unclosed").unwrap_err();
+    assert_eq!(
+        std::io::Error::from(invalid).kind(),
+        std::io::ErrorKind::InvalidInput
+    );
 
     folder.delete_files()?;
     Ok(())

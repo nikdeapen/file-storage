@@ -1,5 +1,5 @@
 use crate::Operation::ListFiles;
-use crate::{Backend, Error, FolderPath, ListFilesOp};
+use crate::{Backend, Error, FolderPath, Glob, GlobFilter, ListFilesOp};
 
 impl FolderPath {
     //! List Files
@@ -39,6 +39,31 @@ impl FolderPath {
             #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.list_files(prefix).map(ListFilesOp::new),
         }
+    }
+
+    /// Creates a list-files operation on the files whose paths match the glob `pattern`.
+    ///
+    /// # Syntax
+    /// - `/` separates path segments on all platforms.
+    /// - `*` matches any sequence of characters except `/`.
+    /// - `**` matches across path separators, including zero directories for `**/`.
+    /// - `?` matches any single character except `/`.
+    /// - `[abc]`, `[a-z]` and `[!a-z]` match character classes.
+    /// - `\` escapes the next character.
+    ///
+    /// # Note
+    /// - Any literal prefix before the first wildcard is passed down to the backend.
+    /// - Invalid patterns fail with `InvalidInput`.
+    pub fn list_files_with_glob<S>(&self, pattern: S) -> Result<ListFilesOp, Error>
+    where
+        S: AsRef<str>,
+    {
+        let glob: Glob = Glob::parse(pattern.as_ref())
+            .map_err(|error| Error::from_source(self.clone(), ListFiles, error))?;
+        let sep: char = self.file_separator();
+        let prefix = glob.literal_prefix_for(sep);
+        let op: ListFilesOp = self.list_files_with_prefix(prefix.as_ref())?;
+        Ok(op.with_filter(GlobFilter::new(self.as_str().len(), sep, glob)))
     }
 
     /// Creates a list-files operation on the folder where the files may be unsorted.

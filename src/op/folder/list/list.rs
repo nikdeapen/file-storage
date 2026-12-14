@@ -1,5 +1,5 @@
 use crate::Operation::List;
-use crate::{Backend, Error, FolderPath, ListOp};
+use crate::{Backend, Error, FolderPath, Glob, GlobFilter, ListOp};
 
 impl FolderPath {
     //! List
@@ -37,5 +37,30 @@ impl FolderPath {
             #[cfg(any(feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.list(prefix).map(ListOp::new),
         }
+    }
+
+    /// Creates a list operation on the entries whose paths match the glob `pattern`.
+    ///
+    /// # Syntax
+    /// - `/` separates path segments on all platforms.
+    /// - `*` matches any sequence of characters except `/`.
+    /// - `**` matches across path separators.
+    /// - `?` matches any single character except `/`.
+    /// - `[abc]`, `[a-z]` and `[!a-z]` match character classes.
+    /// - `\` escapes the next character.
+    ///
+    /// # Note
+    /// - Any literal prefix before the first wildcard is passed down to the backend.
+    /// - Invalid patterns fail with `InvalidInput`.
+    pub fn list_with_glob<S>(&self, pattern: S) -> Result<ListOp, Error>
+    where
+        S: AsRef<str>,
+    {
+        let glob: Glob = Glob::parse(pattern.as_ref())
+            .map_err(|error| Error::from_source(self.clone(), List, error))?;
+        let sep: char = self.file_separator();
+        let prefix = glob.literal_prefix_for(sep);
+        let op: ListOp = self.list_with_prefix(prefix.as_ref())?;
+        Ok(op.with_filter(GlobFilter::new(self.as_str().len(), sep, glob)))
     }
 }

@@ -359,6 +359,8 @@ mod tests {
         let target: FilePath = folder.clone_append("target").into_file()?;
         let error: file_storage::Error = source.move_to(&target).unwrap_err();
         assert_eq!(error.reason(), Reason::Other);
+        let overwrite_error: file_storage::Error = source.move_to_overwrite(&target).unwrap_err();
+        assert_eq!(overwrite_error.reason(), Reason::Other);
         assert!(source.exists()?);
 
         remove(&folder)

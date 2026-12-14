@@ -10,18 +10,30 @@ use std::path::{Path, PathBuf};
 impl<'a> LocalPath<'a> {
     //! Move To
 
-    /// See `FilePath::move_to`.
+    /// See `FilePath::move_to` and `FilePath::move_to_overwrite`.
     ///
     /// # Note
     /// - On Unix the folders that gain or lose an entry are synced after the rename.
     /// - If that sync fails, the file is already moved. The error is still returned.
-    pub(crate) fn move_to(self, target: LocalPath) -> Result<(), Error> {
+    pub(crate) fn move_to(self, target: LocalPath, replace: bool) -> Result<(), Error> {
         if self.file_metadata(Move)?.is_none() {
             return Err(Error::new(self.path.clone(), Move, FileNotFound));
         }
-        target.check_move_target()?;
+        if replace {
+            if self.std_path() == target.std_path() {
+                return Ok(());
+            }
+            target.check_overwrite_target()?;
+        } else {
+            target.check_move_target()?;
+        }
         let mut folders: Vec<PathBuf> = target.prepare(target.std_path(), Move)?;
-        if let Err(error) = Self::rename_no_replace(self.std_path(), target.std_path()) {
+        let renamed: io::Result<()> = if replace {
+            Self::rename_replace(self.std_path(), target.std_path())
+        } else {
+            Self::rename_no_replace(self.std_path(), target.std_path())
+        };
+        if let Err(error) = renamed {
             for folder in &folders[..folders.len().saturating_sub(1)] {
                 let _ignored = std::fs::remove_dir(folder);
             }
@@ -45,6 +57,42 @@ impl<'a> LocalPath<'a> {
     fn check_move_target(self) -> Result<(), Error> {
         match std::fs::symlink_metadata(self.std_path()) {
             Ok(metadata) => Err(self.existing_target_error(metadata.file_type())),
+            Err(error) if is_not_found(&error) => Ok(()),
+            Err(error) => Err(Error::from_source(self.path.clone(), Move, error)),
+        }
+    }
+
+    /// Checks that an overwriting move `target` is either missing or a replaceable file.
+    fn check_overwrite_target(self) -> Result<(), Error> {
+        match std::fs::symlink_metadata(self.std_path()) {
+            Ok(metadata) => {
+                let file_type: std::fs::FileType = metadata.file_type();
+                if file_type.is_dir() {
+                    return Err(Error::from_message(
+                        self.path.clone(),
+                        Move,
+                        "a folder is at the target path",
+                    ));
+                }
+                if file_type.is_file() {
+                    return Ok(());
+                }
+                if file_type.is_symlink() {
+                    if std::fs::metadata(self.std_path()).is_ok_and(|m| m.is_dir()) {
+                        return Err(Error::from_message(
+                            self.path.clone(),
+                            Move,
+                            "a folder is at the target path",
+                        ));
+                    }
+                    return Ok(());
+                }
+                Err(Error::from_message(
+                    self.path.clone(),
+                    Move,
+                    "the target path is an unknown entity on the local file system",
+                ))
+            }
             Err(error) if is_not_found(&error) => Ok(()),
             Err(error) => Err(Error::from_source(self.path.clone(), Move, error)),
         }
@@ -148,9 +196,22 @@ impl<'a> LocalPath<'a> {
     /// - `MOVEFILE_WRITE_THROUGH` returns only once the move is on the disk.
     #[cfg(windows)]
     fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
-        use std::os::windows::ffi::OsStrExt;
-
         const MOVEFILE_WRITE_THROUGH: u32 = 0x8;
+        Self::move_file_ex(from, to, MOVEFILE_WRITE_THROUGH)
+    }
+
+    /// Renames the file at `from` to `to`, replacing `to` if it exists.
+    #[cfg(windows)]
+    fn rename_replace(from: &Path, to: &Path) -> io::Result<()> {
+        const MOVEFILE_REPLACE_EXISTING: u32 = 0x1;
+        const MOVEFILE_WRITE_THROUGH: u32 = 0x8;
+        Self::move_file_ex(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)
+    }
+
+    /// Calls Windows `MoveFileExW` with the given `flags`.
+    #[cfg(windows)]
+    fn move_file_ex(from: &Path, to: &Path, flags: u32) -> io::Result<()> {
+        use std::os::windows::ffi::OsStrExt;
 
         #[link(name = "kernel32")]
         extern "system" {
@@ -168,13 +229,18 @@ impl<'a> LocalPath<'a> {
         let from: Vec<u16> = wide(from)?;
         let to: Vec<u16> = wide(to)?;
         // SAFETY: Both paths are NUL-terminated and live until the call returns.
-        let result: i32 =
-            unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), MOVEFILE_WRITE_THROUGH) };
+        let result: i32 = unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), flags) };
         if result != 0 {
             Ok(())
         } else {
             Err(io::Error::last_os_error())
         }
+    }
+
+    /// Renames the file at `from` to `to`, replacing `to` if it exists.
+    #[cfg(not(windows))]
+    fn rename_replace(from: &Path, to: &Path) -> io::Result<()> {
+        std::fs::rename(from, to)
     }
 
     /// Fails, since this host has no rename that refuses to replace a file.

@@ -78,16 +78,20 @@ object or client needs to be created or managed.
 - `overwrite`, `overwrite_data`, `overwrite_with_headers`, `overwrite_if_unchanged` and
   `overwrite_with_headers_if_unchanged`
 - `read_if_changed`, `read_if_unchanged` and `read_range_if_unchanged`
-- `copy_to`, `move_to` and `move_to_non_atomic`
+- `copy_to`, `copy_to_if_not_exists` and `copy_to_overwrite`
+- `move_to`, `move_to_if_not_exists`, `move_to_overwrite`, `move_to_non_atomic`,
+  `move_to_non_atomic_if_not_exists` and `move_to_non_atomic_overwrite`
 - `delete`
 
-`FolderPath` supports `list`, `list_with_prefix`, `list_files`, `list_files_with_prefix` and
-`delete_files`. `list` lists the files and folders directly in the folder. The other two cover every
-file beneath it. On S3 a folder is only the shared start of some keys, so it exists while a key is
-under it.
+`FolderPath` supports `list`, `list_with_prefix`, `list_with_glob`, `list_files`,
+`list_files_with_prefix`, `list_files_with_glob` and `delete_files`. `list` lists the files and
+folders directly in the folder. The other two cover every file beneath it. On S3 a folder is only
+the shared start of some keys, so it exists while a key is under it.
 
 `list_files_with_prefix` lists only the files whose paths after the folder start with a prefix, such
-as `logs/2026-`. S3 filters the keys itself, so only the matching files are sent.
+as `logs/2026-`. `list_with_glob` and `list_files_with_glob` filter with glob patterns (`*`, `**`,
+`?`, `[a-z]`, `[!a-z]`) using `/` separators on all platforms, pushing any literal prefix down to
+the backend. S3 filters the keys itself, so only the matching files are sent.
 
 Most file operations also have an `_if_exists` or `_if_not_exists` form. These are atomic. A
 backend that cannot do one atomically returns `UnsupportedOperation`. S3 cannot delete atomically.
@@ -117,13 +121,16 @@ with `UnsupportedOperation`.
 file can come from one version. Both are one atomic request on S3. Local files fail with
 `UnsupportedOperation`.
 
-`copy_to` creates its target like `write` does. Within one Cloudflare R2 account and jurisdiction, or
-within AWS S3 (including across regions with the same credentials), S3 copies the data itself, using
-multipart copies for objects over 5 GiB. Any other copy streams the data through the process.
+`copy_to` creates its target like `write` does. `copy_to_if_not_exists` returns `Ok(false)` when the
+target exists, and `copy_to_overwrite` replaces an existing target. Within one Cloudflare R2 account
+and jurisdiction, or within AWS S3 (including across regions with the same credentials), S3 copies
+the data itself, using multipart copies for objects over 5 GiB. Any other copy streams the data
+through the process.
 
 `move_to` is atomic. It moves a file within one local file system or one in-memory store and fails
-with `UnsupportedOperation` anywhere else. `move_to_non_atomic` copies and then deletes where a
-single rename is not possible. Neither move replaces an existing target.
+with `UnsupportedOperation` anywhere else. `move_to_if_not_exists` returns `Ok(false)` when the
+target exists, and `move_to_overwrite` atomically replaces an existing target. The
+`move_to_non_atomic*` variants copy and then delete where a single rename is not possible.
 
 ## Errors
 

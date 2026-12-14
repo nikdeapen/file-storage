@@ -509,8 +509,29 @@ fn copy_to(file: &FilePath) -> Result<(), Box<dyn Error>> {
     assert_eq!(error.reason(), Reason::FileAlreadyExists);
     assert_eq!(error.path(), target.path());
     assert_eq!(target.read_as_string()?, "data");
+    assert!(!file.copy_to_if_not_exists(&target)?);
+    assert_eq!(target.read_as_string()?, "data");
+
+    // Overwriting copy replaces an existing target and keeps headers.
+    file.overwrite_with_headers("updated", &test_headers())?;
+    file.copy_to_overwrite(&target)?;
+    assert_eq!(file.read_as_string()?, "updated");
+    assert_eq!(target.read_as_string()?, "updated");
+    assert_test_headers(&target)?;
+
+    // Self-overwrite leaves the file intact.
+    file.copy_to_overwrite(file)?;
+    assert_eq!(file.read_as_string()?, "updated");
+
+    // copy_to_if_not_exists creates a missing target.
+    target.delete()?;
+    assert!(file.copy_to_if_not_exists(&target)?);
+    assert_eq!(target.read_as_string()?, "updated");
 
     file.delete()?;
+    let missing: file_storage::Error = file.copy_to_overwrite(&target).unwrap_err();
+    assert_eq!(missing.operation(), Operation::Copy);
+    assert_eq!(missing.reason(), Reason::FileNotFound);
     target.delete()?;
     Ok(())
 }
@@ -533,17 +554,42 @@ fn move_to(file: &FilePath, supports_atomic_move: bool) -> Result<(), Box<dyn Er
     assert_eq!(error.reason(), Reason::FileAlreadyExists);
     assert_eq!(file.read_as_string()?, "data");
     assert_eq!(target.read_as_string()?, "other");
+    assert!(!file.move_to_non_atomic_if_not_exists(&target)?);
+    assert_eq!(file.read_as_string()?, "data");
+    assert_eq!(target.read_as_string()?, "other");
+    if supports_atomic_move {
+        assert!(!file.move_to_if_not_exists(&target)?);
+    } else {
+        let reason: Reason = file.move_to_if_not_exists(&target).unwrap_err().reason();
+        assert_eq!(reason, Reason::UnsupportedOperation);
+    }
     target.delete()?;
 
     if supports_atomic_move {
-        file.move_to(&target)?;
+        assert!(file.move_to_if_not_exists(&target)?);
     } else {
         let reason: Reason = file.move_to(&target).unwrap_err().reason();
         assert_eq!(reason, Reason::UnsupportedOperation);
-        file.move_to_non_atomic(&target)?;
+        assert!(file.move_to_non_atomic_if_not_exists(&target)?);
     }
     assert!(!file.exists()?);
     assert_eq!(target.read_as_string()?, "data");
+
+    // Overwriting move replaces an existing target.
+    file.write_data("replacement")?;
+    if supports_atomic_move {
+        file.move_to_overwrite(&target)?;
+    } else {
+        let reason: Reason = file.move_to_overwrite(&target).unwrap_err().reason();
+        assert_eq!(reason, Reason::UnsupportedOperation);
+        file.move_to_non_atomic_overwrite(&target)?;
+    }
+    assert!(!file.exists()?);
+    assert_eq!(target.read_as_string()?, "replacement");
+
+    // Moving a file over itself keeps it in place.
+    target.move_to_non_atomic_overwrite(&target)?;
+    assert_eq!(target.read_as_string()?, "replacement");
 
     target.delete()?;
     Ok(())

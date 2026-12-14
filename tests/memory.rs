@@ -94,7 +94,16 @@ mod tests {
         let error = src.move_to(&dst).unwrap_err();
         assert_eq!(error.operation(), Operation::Move);
         assert_eq!(error.reason(), Reason::UnsupportedOperation);
-        src.move_to_non_atomic(&dst)?;
+        let error = src.move_to_overwrite(&dst).unwrap_err();
+        assert_eq!(error.operation(), Operation::Move);
+        assert_eq!(error.reason(), Reason::UnsupportedOperation);
+
+        dst.write_data("existing")?;
+        assert!(!src.move_to_non_atomic_if_not_exists(&dst)?);
+        assert!(src.exists()?);
+        assert_eq!(dst.read_as_string()?, "existing");
+
+        src.move_to_non_atomic_overwrite(&dst)?;
         assert!(!src.exists()?);
         assert_eq!(dst.read_as_string()?, "hello");
         assert_eq!(
