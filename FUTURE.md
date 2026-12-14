@@ -10,11 +10,6 @@
 - Add SFTP support.
 - Add custom backends.
 - Add custom S3-compatible endpoints, such as MinIO or Backblaze B2.
-- Add per-account or per-region credentials and session token support for AWS S3 and Cloudflare R2.
-- Add `r2::clear_credentials` to remove stored R2 credentials.
-- Add multipart server-side copy for S3 objects over 5 GiB.
-- Add cross-region server-side copy for AWS S3.
-- Add multipart fallback for one-shot S3 writes over 5 GiB.
 
 ## Operations
 

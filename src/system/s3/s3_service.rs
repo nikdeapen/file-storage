@@ -9,6 +9,10 @@ use std::sync::LazyLock;
 #[cfg(feature = "r2")]
 static R2_CREDENTIALS: LazyLock<DashMap<String, Credentials>> = LazyLock::new(DashMap::new);
 
+/// The credentials set for each AWS S3 region. `(lowercase region -> credentials)`.
+#[cfg(feature = "s3")]
+static AWS_CREDENTIALS: LazyLock<DashMap<String, Credentials>> = LazyLock::new(DashMap::new);
+
 /// The global `Client` map. `(lowercase service key -> (credentials, client))`.
 ///
 /// # Note
@@ -84,20 +88,63 @@ impl S3Service<'_> {
         account_id: &str,
         access_key_id: &str,
         secret_access_key: &str,
+        session_token: Option<&str>,
     ) {
         let account_id: String = account_id.to_ascii_lowercase();
-        let credentials: Credentials =
-            Credentials::new(access_key_id, secret_access_key, None, None, "file-storage");
+        let credentials: Credentials = Credentials::new(
+            access_key_id,
+            secret_access_key,
+            session_token.map(String::from),
+            None,
+            "file-storage",
+        );
         R2_CREDENTIALS.insert(account_id.clone(), credentials);
         let prefix: String = format!("https://{}.", account_id);
         CLIENTS.retain(|key, _| !key.starts_with(&prefix));
     }
 
+    /// Clears the credentials stored for the Cloudflare R2 `account_id`.
+    #[cfg(feature = "r2")]
+    pub(crate) fn clear_r2_credentials(account_id: &str) {
+        let account_id: String = account_id.to_ascii_lowercase();
+        R2_CREDENTIALS.remove(&account_id);
+        let prefix: String = format!("https://{}.", account_id);
+        CLIENTS.retain(|key, _| !key.starts_with(&prefix));
+    }
+
+    /// Sets the credentials of the AWS S3 `region`.
+    #[cfg(feature = "s3")]
+    pub(crate) fn set_aws_credentials(
+        region: &str,
+        access_key_id: &str,
+        secret_access_key: &str,
+        session_token: Option<&str>,
+    ) {
+        let region: String = region.to_ascii_lowercase();
+        let credentials: Credentials = Credentials::new(
+            access_key_id,
+            secret_access_key,
+            session_token.map(String::from),
+            None,
+            "file-storage",
+        );
+        AWS_CREDENTIALS.insert(region.clone(), credentials);
+        CLIENTS.remove(&region);
+    }
+
+    /// Clears the credentials stored for the AWS S3 `region`.
+    #[cfg(feature = "s3")]
+    pub(crate) fn clear_aws_credentials(region: &str) {
+        let region: String = region.to_ascii_lowercase();
+        AWS_CREDENTIALS.remove(&region);
+        CLIENTS.remove(&region);
+    }
+
     /// Gets the credentials set for the service.
     ///
     /// # Note
-    /// - It is `None` for the default AWS credentials. AWS S3 always uses them.
-    fn credentials(self) -> Option<Credentials> {
+    /// - It is `None` for the default AWS credentials.
+    pub(in crate::system::s3) fn credentials(self) -> Option<Credentials> {
         match self {
             #[cfg(feature = "r2")]
             Self::R2 { endpoint } => {
@@ -108,7 +155,9 @@ impl S3Service<'_> {
                     .map(|entry| entry.value().clone())
             }
             #[cfg(feature = "s3")]
-            Self::Aws { .. } => None,
+            Self::Aws { region } => AWS_CREDENTIALS
+                .get(&region.to_ascii_lowercase())
+                .map(|entry| entry.value().clone()),
         }
     }
 }
@@ -169,13 +218,14 @@ impl S3Service<'_> {
     }
 }
 
-#[cfg(all(test, feature = "r2"))]
+#[cfg(test)]
 mod tests {
     use super::S3Service;
 
+    #[cfg(feature = "r2")]
     #[test]
-    fn credentials() {
-        S3Service::set_r2_credentials("CredentialsTest", "key", "secret");
+    fn r2_credentials_and_clear() {
+        S3Service::set_r2_credentials("CredentialsTest", "key", "secret", Some("tok"));
         let test_cases: [(&str, bool); 4] = [
             ("https://credentialstest.r2.cloudflarestorage.com", true),
             ("https://CREDENTIALSTEST.r2.cloudflarestorage.com", true),
@@ -184,10 +234,20 @@ mod tests {
         ];
         for (endpoint, expected) in test_cases {
             let service: S3Service = S3Service::R2 { endpoint };
-            assert_eq!(service.credentials().is_some(), expected, "{endpoint}");
+            let creds = service.credentials();
+            assert_eq!(creds.is_some(), expected, "{endpoint}");
+            if let Some(creds) = creds {
+                assert_eq!(creds.session_token(), Some("tok"));
+            }
         }
+        S3Service::clear_r2_credentials("CREDENTIALSTEST");
+        let service: S3Service = S3Service::R2 {
+            endpoint: "https://credentialstest.r2.cloudflarestorage.com",
+        };
+        assert!(service.credentials().is_none());
     }
 
+    #[cfg(feature = "r2")]
     #[test]
     fn r2_service_eq_ignores_ascii_case() {
         let lower: S3Service = S3Service::R2 {
@@ -198,5 +258,24 @@ mod tests {
         };
         assert_eq!(lower, upper);
         assert_eq!(lower.key(), upper.key());
+    }
+
+    #[cfg(feature = "s3")]
+    #[test]
+    fn aws_credentials_and_clear() {
+        S3Service::set_aws_credentials("US-EAST-1", "key", "secret", Some("tok"));
+        let east: S3Service = S3Service::Aws {
+            region: "us-east-1",
+        };
+        let west: S3Service = S3Service::Aws {
+            region: "us-west-2",
+        };
+        let creds = east.credentials().unwrap();
+        assert_eq!(creds.access_key_id(), "key");
+        assert_eq!(creds.session_token(), Some("tok"));
+        assert!(west.credentials().is_none());
+
+        S3Service::clear_aws_credentials("us-east-1");
+        assert!(east.credentials().is_none());
     }
 }

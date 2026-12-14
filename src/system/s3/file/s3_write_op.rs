@@ -277,6 +277,83 @@ impl S3WriteOp {
         }
     }
 
+    /// Uploads the entire `data` slice as a multipart upload, returning the new ETag.
+    ///
+    /// # Note
+    /// - Used by one-shot writes whose payload exceeds the 5 GiB single `PutObject` limit.
+    /// - Aborts the multipart upload before returning if any step fails.
+    pub(in crate::system::s3) async fn write_all_async(
+        mut self,
+        data: &[u8],
+        headers: &Headers,
+        if_match: Option<&str>,
+    ) -> Result<Option<String>, io::Error> {
+        self.set_size_hint(data.len() as u64);
+        self.set_headers(headers);
+        let result: Result<Option<String>, io::Error> =
+            self.write_all_parts_async(data, if_match).await;
+        if result.is_ok() {
+            self.completed = true;
+        } else if let Some(upload_id) = self.upload_id.take() {
+            let _ignored = self
+                .client
+                .abort_multipart_upload()
+                .bucket(&self.bucket)
+                .key(&self.key)
+                .upload_id(&upload_id)
+                .send()
+                .await;
+        }
+        result
+    }
+
+    /// Uploads each chunk of `data` and completes the multipart upload.
+    async fn write_all_parts_async(
+        &mut self,
+        data: &[u8],
+        if_match: Option<&str>,
+    ) -> Result<Option<String>, io::Error> {
+        for chunk in data.chunks(self.part_size) {
+            self.upload_part_async(chunk.to_vec()).await?;
+        }
+        let upload_id: String = self.start_upload().await?;
+        let parts: Vec<CompletedPart> = std::mem::take(&mut self.completed_parts);
+        let upload: CompletedMultipartUpload = CompletedMultipartUpload::builder()
+            .set_parts(Some(parts))
+            .build();
+        let mut request = self
+            .client
+            .complete_multipart_upload()
+            .bucket(&self.bucket)
+            .key(&self.key)
+            .upload_id(upload_id)
+            .multipart_upload(upload);
+        if let Some(version) = if_match {
+            request = request.if_match(version);
+        } else if !self.replace {
+            request = request.if_none_match("*");
+        }
+        match request.send().await {
+            Ok(output) => Ok(output.e_tag().map(String::from)),
+            Err(error)
+                if matches!(
+                    error.code(),
+                    Some("PreconditionFailed" | "ConditionalRequestConflict")
+                ) =>
+            {
+                Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "the file already exists",
+                ))
+            }
+            Err(error) if error.code() == Some("NoSuchKey") => Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "the file is missing",
+            )),
+            Err(error) => Err(io::Error::other(sdk_message(&error))),
+        }
+    }
+
     /// Creates a small object in a single `PutObject` request if the file does not exist.
     async fn put_single_async(&mut self) -> Result<(), io::Error> {
         let data: Vec<u8> = std::mem::take(&mut self.buffer);

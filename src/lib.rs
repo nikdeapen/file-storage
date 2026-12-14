@@ -16,3 +16,6 @@ mod system;
 
 #[cfg(feature = "r2")]
 pub mod r2;
+
+#[cfg(feature = "s3")]
+pub mod s3;

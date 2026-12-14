@@ -48,6 +48,9 @@ impl<'a> S3Path<'a> {
 impl<'a> S3Path<'a> {
     //! Write With Headers
 
+    /// The maximum payload size S3 accepts in a single `PutObject` request.
+    const MAX_PUT_SIZE: u64 = 5 * 1024 * 1024 * 1024;
+
     /// See `FilePath::overwrite_with_headers`.
     pub(crate) fn overwrite_with_headers<D>(self, data: D, headers: &Headers) -> Result<(), Error>
     where
@@ -90,6 +93,29 @@ impl<'a> S3Path<'a> {
         headers: &Headers,
         version: &FileVersion,
     ) -> Result<Option<FileVersion>, Error> {
+        if (data.len() as u64) > Self::MAX_PUT_SIZE {
+            let op: S3WriteOp = S3WriteOp::new(self.client().await, self.bucket, self.key, true);
+            return match op
+                .write_all_async(data, headers, Some(version.as_str()))
+                .await
+            {
+                Ok(Some(e_tag)) => Ok(Some(FileVersion::new(e_tag))),
+                Ok(None) => Err(Error::from_message(
+                    self.path.clone(),
+                    Write,
+                    "S3 sent no version for the write",
+                )),
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::AlreadyExists | std::io::ErrorKind::NotFound
+                    ) =>
+                {
+                    Ok(None)
+                }
+                Err(error) => Err(Error::from_source(self.path.clone(), Write, error)),
+            };
+        }
         let request: PutObjectFluentBuilder = self
             .put_request(data, headers)
             .await
@@ -121,6 +147,14 @@ impl<'a> S3Path<'a> {
         data: &[u8],
         headers: &Headers,
     ) -> Result<(), Error> {
+        if (data.len() as u64) > Self::MAX_PUT_SIZE {
+            let op: S3WriteOp = S3WriteOp::new(self.client().await, self.bucket, self.key, true);
+            return op
+                .write_all_async(data, headers, None)
+                .await
+                .map(|_| ())
+                .map_err(|error| Error::from_source(self.path.clone(), Write, error));
+        }
         match self.put_request(data, headers).await.send().await {
             Ok(_output) => Ok(()),
             Err(error) => Err(self.sdk_error(Write, error)),
@@ -133,6 +167,14 @@ impl<'a> S3Path<'a> {
         data: &[u8],
         headers: &Headers,
     ) -> Result<bool, Error> {
+        if (data.len() as u64) > Self::MAX_PUT_SIZE {
+            let op: S3WriteOp = S3WriteOp::new(self.client().await, self.bucket, self.key, false);
+            return match op.write_all_async(data, headers, None).await {
+                Ok(_) => Ok(true),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+                Err(error) => Err(Error::from_source(self.path.clone(), Write, error)),
+            };
+        }
         let request: PutObjectFluentBuilder =
             self.put_request(data, headers).await.if_none_match("*");
         match request.send().await {
