@@ -41,6 +41,7 @@ The operations:
 - `[write]`: writing files.
 - `[copy]`: copying files.
 - `[move]`: moving files.
+- `[presign]`: presigning files.
 - `[delete]`: deleting files.
 - `[list]`: listing files and folders directly in a folder.
 - `[list-files]`: listing the files in a folder.

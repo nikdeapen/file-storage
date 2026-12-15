@@ -10,5 +10,6 @@ mod delete;
 mod exists;
 mod get_object;
 mod metadata;
+mod presign;
 mod read;
 mod write;
