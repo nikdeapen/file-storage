@@ -13,6 +13,7 @@ mod tests {
     use file_storage::{FilePath, FolderPath, Headers, Operation, ReadOp, Reason, StoragePath};
     use std::error::Error;
     use std::io::{Read, Write};
+    use std::time::Duration;
 
     /// Gets the store name of a memory `folder`.
     fn store_name(folder: &FolderPath) -> &str {
@@ -32,6 +33,14 @@ mod tests {
         file_util::test_file(&file, true, true)?;
 
         memory::clear(store_name(&folder));
+        Ok(())
+    }
+
+    #[test]
+    fn presign_read_is_unsupported() -> Result<(), Box<dyn Error>> {
+        let file: FilePath = memory::temp_folder().clone_append("a.file").into_file()?;
+        let error: file_storage::Error = file.presign_read(Duration::from_secs(60)).unwrap_err();
+        assert_eq!(error.reason(), Reason::UnsupportedOperation);
         Ok(())
     }
 

@@ -11,6 +11,7 @@ mod tests {
     use file_storage::{FilePath, FolderPath, Headers, ListFilesOp, Reason, StoragePath};
     use std::error::Error;
     use std::path::Path;
+    use std::time::Duration;
 
     /// Removes the temp `folder` and everything in it.
     fn remove(folder: &FolderPath) -> Result<(), Box<dyn Error>> {
@@ -23,6 +24,14 @@ mod tests {
         let file: FilePath = FilePath::temp()?;
         file_util::test_file(&file, true, true)?;
         file.delete()?;
+        Ok(())
+    }
+
+    #[test]
+    fn presign_read_is_unsupported() -> Result<(), Box<dyn Error>> {
+        let file: FilePath = FilePath::temp()?;
+        let error: file_storage::Error = file.presign_read(Duration::from_secs(60)).unwrap_err();
+        assert_eq!(error.reason(), Reason::UnsupportedOperation);
         Ok(())
     }
 

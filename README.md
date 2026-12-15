@@ -82,6 +82,7 @@ object or client needs to be created or managed.
 - `move_to`, `move_to_if_not_exists`, `move_to_overwrite`, `move_to_non_atomic`,
   `move_to_non_atomic_if_not_exists` and `move_to_non_atomic_overwrite`
 - `delete`
+- `presign_read`
 
 `FolderPath` supports `list`, `list_with_prefix`, `list_with_glob`, `list_files`,
 `list_files_with_prefix`, `list_files_with_glob` and `delete_files`. `list` lists the files and
@@ -99,6 +100,9 @@ Its `delete_if_exists` is unsupported.
 
 `read_range` reads the bytes in a range, such as `100..` to resume a download. The range stops at
 the end of the file. Its `ReadOp::version` is the file's version, so each range can be checked.
+
+`presign_read` creates a URL that reads an S3 file without credentials until it expires. S3 limits
+the expiry to 7 days. Only S3 files can be presigned. Other files fail with `UnsupportedOperation`.
 
 `write` opens a `WriteOp` to stream a new file. The file only appears when `close` succeeds.
 Dropping the `WriteOp` without calling `close` discards the write. If another writer creates the

@@ -26,6 +26,9 @@ pub enum Operation {
     /// Moves a file.
     Move,
 
+    /// Presigns a file.
+    Presign,
+
     /// Lists the files and folders directly in a folder.
     List,
 
@@ -49,6 +52,7 @@ impl Display for Operation {
             Operation::Delete => "delete",
             Operation::Copy => "copy",
             Operation::Move => "move",
+            Operation::Presign => "presign",
             Operation::List => "list",
             Operation::ListFiles => "list-files",
             Operation::DeleteFiles => "delete-files",
@@ -72,6 +76,7 @@ mod tests {
             (Operation::Delete, "delete"),
             (Operation::Copy, "copy"),
             (Operation::Move, "move"),
+            (Operation::Presign, "presign"),
             (Operation::List, "list"),
             (Operation::ListFiles, "list-files"),
             (Operation::DeleteFiles, "delete-files"),
