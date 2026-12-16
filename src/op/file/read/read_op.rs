@@ -1,6 +1,6 @@
 #[cfg(feature = "memory")]
 use crate::MemoryReadOp;
-#[cfg(any(feature = "r2", feature = "s3"))]
+#[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
 use crate::S3ReadOp;
 use crate::{FilePath, FileVersion, Headers, LocalReadOp};
 use std::fmt::{Debug, Formatter};
@@ -25,7 +25,7 @@ pub(in crate::op) enum ReadOpInner {
     Memory(MemoryReadOp),
 
     /// An S3 API read operation, such as on Cloudflare R2 or AWS S3.
-    #[cfg(any(feature = "r2", feature = "s3"))]
+    #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
     S3(Box<S3ReadOp>),
 }
 
@@ -57,7 +57,7 @@ impl From<MemoryReadOp> for ReadOpInner {
     }
 }
 
-#[cfg(any(feature = "r2", feature = "s3"))]
+#[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
 impl From<S3ReadOp> for ReadOpInner {
     fn from(op: S3ReadOp) -> Self {
         Self::S3(Box::new(op))
@@ -88,7 +88,7 @@ impl ReadOp {
             ReadOpInner::Local(_) => None,
             #[cfg(feature = "memory")]
             ReadOpInner::Memory(op) => op.version(),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             ReadOpInner::S3(op) => op.version(),
         }
     }
@@ -107,7 +107,7 @@ impl ReadOp {
             ReadOpInner::Local(_) => &EMPTY_HEADERS,
             #[cfg(feature = "memory")]
             ReadOpInner::Memory(op) => op.headers(),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             ReadOpInner::S3(op) => op.headers(),
         }
     }
@@ -123,7 +123,7 @@ impl ReadOp {
             ReadOpInner::Local(op) => op.size(),
             #[cfg(feature = "memory")]
             ReadOpInner::Memory(op) => op.size(),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             ReadOpInner::S3(op) => op.size(),
         }
     }
@@ -135,7 +135,7 @@ impl Read for ReadOp {
             ReadOpInner::Local(op) => op.read(target),
             #[cfg(feature = "memory")]
             ReadOpInner::Memory(op) => op.read(target),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             ReadOpInner::S3(op) => op.read(target),
         }
     }

@@ -2,7 +2,7 @@
 use crate::MemoryWriteOp;
 use crate::Operation;
 use crate::Reason::FileAlreadyExists;
-#[cfg(any(feature = "r2", feature = "s3"))]
+#[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
 use crate::S3WriteOp;
 use crate::{Error, FilePath, Headers, LocalWriteOp};
 use std::fmt::{Debug, Formatter};
@@ -44,7 +44,7 @@ pub(in crate::op) enum WriteOpInner {
     Memory(MemoryWriteOp),
 
     /// An S3 API write operation, such as on Cloudflare R2 or AWS S3.
-    #[cfg(any(feature = "r2", feature = "s3"))]
+    #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
     S3(S3WriteOp),
 }
 
@@ -76,7 +76,7 @@ impl From<MemoryWriteOp> for WriteOpInner {
     }
 }
 
-#[cfg(any(feature = "r2", feature = "s3"))]
+#[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
 impl From<S3WriteOp> for WriteOpInner {
     fn from(op: S3WriteOp) -> Self {
         Self::S3(op)
@@ -97,7 +97,7 @@ impl io::Write for WriteOp {
             WriteOpInner::Local(op) => op.write(buf),
             #[cfg(feature = "memory")]
             WriteOpInner::Memory(op) => op.write(buf),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             WriteOpInner::S3(op) => op.write(buf),
         }
     }
@@ -111,7 +111,7 @@ impl io::Write for WriteOp {
             WriteOpInner::Local(op) => op.flush(),
             #[cfg(feature = "memory")]
             WriteOpInner::Memory(op) => op.flush(),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             WriteOpInner::S3(op) => op.flush(),
         }
     }
@@ -132,7 +132,7 @@ impl WriteOp {
             }
             #[cfg(feature = "memory")]
             WriteOpInner::Memory(op) => op.set_headers(headers),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             WriteOpInner::S3(op) => op.set_headers(headers),
         }
     }
@@ -160,7 +160,7 @@ impl WriteOp {
             }
             #[cfg(feature = "memory")]
             WriteOpInner::Memory(op) => op.set_size_hint(size),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             WriteOpInner::S3(op) => op.set_size_hint(size),
         }
     }
@@ -185,7 +185,7 @@ impl WriteOp {
             WriteOpInner::Local(op) => op.close(),
             #[cfg(feature = "memory")]
             WriteOpInner::Memory(op) => op.close(),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             WriteOpInner::S3(op) => op.close(),
         };
         result.map_err(|error| {

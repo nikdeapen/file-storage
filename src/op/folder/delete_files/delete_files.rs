@@ -23,7 +23,7 @@ impl FolderPath {
             Backend::Local(path) => path.delete_files(),
             #[cfg(feature = "memory")]
             Backend::Memory(path) => path.delete_files(),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.delete_files(),
         }
     }

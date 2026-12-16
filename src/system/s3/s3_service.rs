@@ -13,14 +13,30 @@ static R2_CREDENTIALS: LazyLock<DashMap<String, Credentials>> = LazyLock::new(Da
 #[cfg(feature = "s3")]
 static AWS_CREDENTIALS: LazyLock<DashMap<String, Credentials>> = LazyLock::new(DashMap::new);
 
-/// The global `Client` map. `(lowercase service key -> (credentials, client))`.
+/// The registered MinIO endpoints. `(normalized endpoint -> config)`.
+#[cfg(feature = "minio")]
+static MINIO_ENDPOINTS: LazyLock<DashMap<String, MinioConfig>> = LazyLock::new(DashMap::new);
+
+/// The stored settings of a registered MinIO endpoint.
+#[cfg(feature = "minio")]
+#[derive(Clone, Eq, PartialEq, Debug)]
+struct MinioConfig {
+    region: String,
+    credentials: Option<Credentials>,
+}
+
+/// A cached S3 client paired with the credentials and region it was built with.
+struct CachedClient {
+    credentials: Option<Credentials>,
+    region: String,
+    client: Client,
+}
+
+/// The global `Client` map. `(lowercase service key -> cached client)`.
 ///
 /// # Note
-/// - The key is the lowercase R2 endpoint or the AWS region. They cannot collide.
-/// - The credentials are the ones set for the service when the client was made.
-/// - They are `None` for a client with the default AWS credentials.
-static CLIENTS: LazyLock<DashMap<String, (Option<Credentials>, Client)>> =
-    LazyLock::new(DashMap::new);
+/// - The key is the lowercase R2 endpoint, AWS region or `minio:{endpoint}`. They cannot collide.
+static CLIENTS: LazyLock<DashMap<String, CachedClient>> = LazyLock::new(DashMap::new);
 
 /// The service that holds an S3 path.
 #[derive(Copy, Clone, Debug)]
@@ -32,16 +48,22 @@ pub(crate) enum S3Service<'a> {
     /// An AWS S3 `region`, like `us-east-1`.
     #[cfg(feature = "s3")]
     Aws { region: &'a str },
+
+    /// A registered MinIO `endpoint`, like `http://localhost:9000`.
+    #[cfg(feature = "minio")]
+    Minio { endpoint: &'a str },
 }
 
 impl PartialEq for S3Service<'_> {
     fn eq(&self, other: &Self) -> bool {
+        #[allow(unreachable_patterns)]
         match (*self, *other) {
             #[cfg(feature = "r2")]
             (Self::R2 { endpoint: a }, Self::R2 { endpoint: b }) => a.eq_ignore_ascii_case(b),
             #[cfg(feature = "s3")]
             (Self::Aws { region: a }, Self::Aws { region: b }) => a == b,
-            #[cfg(all(feature = "r2", feature = "s3"))]
+            #[cfg(feature = "minio")]
+            (Self::Minio { endpoint: a }, Self::Minio { endpoint: b }) => a.eq_ignore_ascii_case(b),
             _ => false,
         }
     }
@@ -61,6 +83,12 @@ impl Hash for S3Service<'_> {
             }
             #[cfg(feature = "s3")]
             Self::Aws { region } => region.hash(state),
+            #[cfg(feature = "minio")]
+            Self::Minio { endpoint } => {
+                for byte in endpoint.bytes() {
+                    byte.to_ascii_lowercase().hash(state);
+                }
+            }
         }
     }
 }
@@ -75,6 +103,22 @@ impl<'a> S3Service<'a> {
             Self::R2 { endpoint } => endpoint.to_ascii_lowercase(),
             #[cfg(feature = "s3")]
             Self::Aws { region } => region.to_string(),
+            #[cfg(feature = "minio")]
+            Self::Minio { endpoint } => format!("minio:{}", endpoint.to_ascii_lowercase()),
+        }
+    }
+
+    /// Gets the signing region of the service.
+    fn region(self) -> String {
+        match self {
+            #[cfg(feature = "r2")]
+            Self::R2 { .. } => "auto".to_string(),
+            #[cfg(feature = "s3")]
+            Self::Aws { region } => region.to_string(),
+            #[cfg(feature = "minio")]
+            Self::Minio { endpoint } => MINIO_ENDPOINTS
+                .get(&endpoint.to_ascii_lowercase())
+                .map_or_else(|| "us-east-1".to_string(), |entry| entry.region.clone()),
         }
     }
 }
@@ -140,6 +184,114 @@ impl S3Service<'_> {
         CLIENTS.remove(&region);
     }
 
+    /// Normalizes a MinIO `endpoint` URL like `http://localhost:9000`.
+    #[cfg(feature = "minio")]
+    fn normalize_minio_endpoint(endpoint: &str) -> Option<String> {
+        let trimmed: &str = endpoint.strip_suffix('/').unwrap_or(endpoint);
+        let (scheme, authority) = trimmed.split_once("://")?;
+        let scheme: &str = if scheme.eq_ignore_ascii_case("https") {
+            "https"
+        } else if scheme.eq_ignore_ascii_case("http") {
+            "http"
+        } else {
+            return None;
+        };
+        if authority.is_empty()
+            || authority
+                .bytes()
+                .any(|b| b <= b' ' || matches!(b, b'/' | b'\\' | b'?' | b'#' | b'@'))
+        {
+            return None;
+        }
+        Some(format!("{scheme}://{}", authority.to_ascii_lowercase()))
+    }
+
+    /// Checks if the `endpoint` is a registered MinIO endpoint.
+    #[cfg(feature = "minio")]
+    pub(in crate::system::s3) fn is_minio_endpoint(endpoint: &str) -> bool {
+        Self::normalize_minio_endpoint(endpoint)
+            .is_some_and(|key| MINIO_ENDPOINTS.contains_key(&key))
+    }
+
+    /// Registers a MinIO `endpoint` with default region `us-east-1` if not already registered.
+    #[cfg(feature = "minio")]
+    pub(crate) fn register_minio_endpoint(endpoint: &str) {
+        let Some(key) = Self::normalize_minio_endpoint(endpoint) else {
+            return;
+        };
+        MINIO_ENDPOINTS.entry(key).or_insert_with(|| MinioConfig {
+            region: "us-east-1".to_string(),
+            credentials: None,
+        });
+    }
+
+    /// Unregisters a MinIO `endpoint` and clears its stored credentials and cached client.
+    #[cfg(feature = "minio")]
+    pub(crate) fn unregister_minio_endpoint(endpoint: &str) {
+        let Some(key) = Self::normalize_minio_endpoint(endpoint) else {
+            return;
+        };
+        MINIO_ENDPOINTS.remove(&key);
+        CLIENTS.remove(&format!("minio:{key}"));
+    }
+
+    /// Sets the credentials of a MinIO `endpoint`, registering it if needed.
+    #[cfg(feature = "minio")]
+    pub(crate) fn set_minio_credentials(
+        endpoint: &str,
+        access_key_id: &str,
+        secret_access_key: &str,
+        session_token: Option<&str>,
+    ) {
+        let Some(key) = Self::normalize_minio_endpoint(endpoint) else {
+            return;
+        };
+        let credentials: Credentials = Credentials::new(
+            access_key_id,
+            secret_access_key,
+            session_token.map(String::from),
+            None,
+            "file-storage",
+        );
+        MINIO_ENDPOINTS
+            .entry(key.clone())
+            .and_modify(|config| config.credentials = Some(credentials.clone()))
+            .or_insert_with(|| MinioConfig {
+                region: "us-east-1".to_string(),
+                credentials: Some(credentials),
+            });
+        CLIENTS.remove(&format!("minio:{key}"));
+    }
+
+    /// Clears stored credentials for a MinIO `endpoint` while keeping it registered.
+    #[cfg(feature = "minio")]
+    pub(crate) fn clear_minio_credentials(endpoint: &str) {
+        let Some(key) = Self::normalize_minio_endpoint(endpoint) else {
+            return;
+        };
+        if let Some(mut config) = MINIO_ENDPOINTS.get_mut(&key) {
+            config.credentials = None;
+        }
+        CLIENTS.remove(&format!("minio:{key}"));
+    }
+
+    /// Sets the signing `region` of a MinIO `endpoint`, registering it if needed.
+    #[cfg(feature = "minio")]
+    pub(crate) fn set_minio_region(endpoint: &str, region: &str) {
+        let Some(key) = Self::normalize_minio_endpoint(endpoint) else {
+            return;
+        };
+        let region: String = region.to_ascii_lowercase();
+        MINIO_ENDPOINTS
+            .entry(key.clone())
+            .and_modify(|config| config.region.clone_from(&region))
+            .or_insert_with(|| MinioConfig {
+                region,
+                credentials: None,
+            });
+        CLIENTS.remove(&format!("minio:{key}"));
+    }
+
     /// Gets the credentials set for the service.
     ///
     /// # Note
@@ -158,6 +310,10 @@ impl S3Service<'_> {
             Self::Aws { region } => AWS_CREDENTIALS
                 .get(&region.to_ascii_lowercase())
                 .map(|entry| entry.value().clone()),
+            #[cfg(feature = "minio")]
+            Self::Minio { endpoint } => MINIO_ENDPOINTS
+                .get(&endpoint.to_ascii_lowercase())
+                .and_then(|entry| entry.credentials.clone()),
         }
     }
 }
@@ -168,19 +324,27 @@ impl S3Service<'_> {
     /// Gets the client for the service.
     ///
     /// # Note
-    /// - A client is made again once its credentials change.
+    /// - A client is made again once its credentials or region change.
     pub(in crate::system::s3) async fn client(self) -> Client {
         let key: String = self.key();
         let credentials: Option<Credentials> = self.credentials();
+        let region: String = self.region();
         if let Some(entry) = CLIENTS.get(&key) {
-            let (client_credentials, client) = entry.value();
-            if *client_credentials == credentials {
-                return client.clone();
+            let cached: &CachedClient = entry.value();
+            if cached.credentials == credentials && cached.region == region {
+                return cached.client.clone();
             }
         }
-        let client: Client = self.create_client(credentials.clone()).await;
-        if self.credentials() == credentials {
-            CLIENTS.insert(key, (credentials, client.clone()));
+        let client: Client = self.create_client(credentials.clone(), &region).await;
+        if self.credentials() == credentials && self.region() == region {
+            CLIENTS.insert(
+                key,
+                CachedClient {
+                    credentials,
+                    region,
+                    client: client.clone(),
+                },
+            );
         }
         client
     }
@@ -190,15 +354,11 @@ impl S3Service<'_> {
     /// # Note
     /// - The region is passed to `aws_config::defaults` so it does not probe EC2 IMDS.
     /// - AWS S3 clears any inherited `AWS_ENDPOINT_URL` so requests reach AWS S3.
+    /// - MinIO enables path-style addressing so custom hosts work without subdomain DNS.
     /// - Without `credentials` it loads the default AWS credentials.
-    async fn create_client(self, credentials: Option<Credentials>) -> Client {
-        let region: Region = match self {
-            #[cfg(feature = "r2")]
-            Self::R2 { .. } => Region::new("auto"),
-            #[cfg(feature = "s3")]
-            Self::Aws { region } => Region::new(region.to_string()),
-        };
-        let mut loader = aws_config::defaults(BehaviorVersion::latest()).region(region);
+    async fn create_client(self, credentials: Option<Credentials>, region: &str) -> Client {
+        let mut loader =
+            aws_config::defaults(BehaviorVersion::latest()).region(Region::new(region.to_string()));
         if let Some(credentials) = credentials {
             loader = loader.credentials_provider(credentials);
         }
@@ -212,6 +372,11 @@ impl S3Service<'_> {
             #[cfg(feature = "s3")]
             Self::Aws { .. } => {
                 builder.set_endpoint_url(None);
+            }
+            #[cfg(feature = "minio")]
+            Self::Minio { endpoint } => {
+                builder.set_endpoint_url(Some(endpoint.to_ascii_lowercase()));
+                builder.set_force_path_style(Some(true));
             }
         }
         Client::from_conf(builder.build())
@@ -277,5 +442,34 @@ mod tests {
 
         S3Service::clear_aws_credentials("us-east-1");
         assert!(east.credentials().is_none());
+    }
+
+    #[cfg(feature = "minio")]
+    #[test]
+    fn minio_endpoints_credentials_and_region() {
+        let endpoint: &str = "http://minio-service-test.local:9000";
+        S3Service::set_minio_credentials(
+            "http://MINIO-SERVICE-TEST.LOCAL:9000/",
+            "minioadmin",
+            "secret",
+            Some("tok"),
+        );
+        assert!(S3Service::is_minio_endpoint(endpoint));
+        let service: S3Service = S3Service::Minio { endpoint };
+        assert_eq!(service.region(), "us-east-1");
+        let creds = service.credentials().unwrap();
+        assert_eq!(creds.access_key_id(), "minioadmin");
+        assert_eq!(creds.session_token(), Some("tok"));
+
+        S3Service::set_minio_region(endpoint, "EU-WEST-1");
+        assert_eq!(service.region(), "eu-west-1");
+        assert!(service.credentials().is_some());
+
+        S3Service::clear_minio_credentials(endpoint);
+        assert!(S3Service::is_minio_endpoint(endpoint));
+        assert!(service.credentials().is_none());
+
+        S3Service::unregister_minio_endpoint(endpoint);
+        assert!(!S3Service::is_minio_endpoint(endpoint));
     }
 }

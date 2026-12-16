@@ -1,5 +1,5 @@
 use crate::Operation::Delete;
-#[cfg(any(feature = "r2", feature = "s3"))]
+#[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
 use crate::Reason::UnsupportedOperation;
 use crate::{Backend, Error, FilePath};
 
@@ -18,7 +18,7 @@ impl FilePath {
             Backend::Local(path) => path.delete_if_exists().map(|_existed| ()),
             #[cfg(feature = "memory")]
             Backend::Memory(path) => path.delete_if_exists().map(|_existed| ()),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.delete(),
         }
     }
@@ -38,7 +38,7 @@ impl FilePath {
             Backend::Local(path) => path.delete_if_exists(),
             #[cfg(feature = "memory")]
             Backend::Memory(path) => path.delete_if_exists(),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             Backend::S3(_) => Err(Error::new(self.clone(), Delete, UnsupportedOperation)),
         }
     }
@@ -70,13 +70,18 @@ mod tests {
         }
     }
 
-    #[cfg(any(feature = "r2", feature = "s3"))]
+    #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
     #[test]
     fn s3_delete_if_exists_is_unsupported() {
         #[cfg(feature = "r2")]
         let url: &str = "https://account.r2.cloudflarestorage.com/bucket/file.txt";
         #[cfg(all(not(feature = "r2"), feature = "s3"))]
         let url: &str = "https://bucket.s3.us-east-1.amazonaws.com/file.txt";
+        #[cfg(all(not(feature = "r2"), not(feature = "s3"), feature = "minio"))]
+        let url: &str = {
+            crate::minio::register_endpoint("http://minio-del-op-test.local:9000");
+            "http://minio-del-op-test.local:9000/bucket/file.txt"
+        };
         let file: FilePath = file(url);
         let error: Error = file.delete_if_exists().unwrap_err();
         assert_eq!(error.operation(), Operation::Delete);

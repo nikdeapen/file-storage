@@ -57,7 +57,7 @@ impl FilePath {
             Backend::Local(path) => path.read_to_vec_if_exists(target),
             #[cfg(feature = "memory")]
             Backend::Memory(path) => path.read_to_vec_if_exists(target),
-            #[cfg(any(feature = "r2", feature = "s3"))]
+            #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
             Backend::S3(path) => path.read_to_vec_if_exists(target),
         }
     }

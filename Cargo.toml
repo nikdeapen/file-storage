@@ -25,6 +25,15 @@ must_use_candidate = "warn"
 
 [features]
 memory = []
+minio = [
+    "dep:aws-config",
+    "dep:aws-sdk-s3",
+    "dep:aws-smithy-async",
+    "dep:bytes",
+    "dep:dashmap",
+    "dep:tokio",
+    "tokio/rt-multi-thread",
+]
 r2 = [
     "dep:aws-config",
     "dep:aws-sdk-s3",

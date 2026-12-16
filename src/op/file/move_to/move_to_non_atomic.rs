@@ -1,4 +1,4 @@
-#[cfg(any(feature = "r2", feature = "s3"))]
+#[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
 use crate::S3Path;
 use crate::{Error, FilePath, Operation, Reason};
 
@@ -77,7 +77,7 @@ impl FilePath {
 
     /// Checks if `self` and `target` refer to the exact same object path.
     fn is_same_target(&self, target: &FilePath) -> bool {
-        #[cfg(any(feature = "r2", feature = "s3"))]
+        #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
         if let (Some(a), Some(b)) = (S3Path::new(self.path()), S3Path::new(target.path())) {
             return a.is_same_object(b);
         }

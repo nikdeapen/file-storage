@@ -12,6 +12,7 @@ file-storage = "0.12.0"
 
 ```text
 memory      # enables the in-memory file system for testing (no extra dependencies)
+minio       # enables MinIO storage via the AWS SDK (uses tokio)
 r2          # enables Cloudflare R2 storage via the AWS SDK (uses tokio)
 s3          # enables AWS S3 storage via the AWS SDK (uses tokio)
 serde       # enables serde Serialize and Deserialize for path types
@@ -35,9 +36,11 @@ Paths are parsed with `StoragePath::parse(path)`. The path format determines the
   `https://{account_id}.eu.r2.cloudflarestorage.com/{bucket}/`.
 - A URL like `https://{bucket}.s3.{region}.amazonaws.com/` is an AWS S3 path. It needs the `s3`
   feature.
+- A URL like `http://localhost:9000/{bucket}/` or `https://{host}/{bucket}/` on a registered
+  endpoint is a MinIO path. It needs the `minio` feature.
 - A URL like `memory://{store}/` is an in-memory path. It needs the `memory` feature.
 
-Cloudflare R2 and AWS S3 paths are both S3 paths. The rest of this page says S3 for both.
+Cloudflare R2, AWS S3 and MinIO paths are S3 paths. The rest of this page says S3 for all of them.
 
 A UNC share, an S3 bucket or an in-memory store written without its last separator gets one.
 `\\server\share` parses as `\\server\share\`. An incomplete or invalid Windows path fails with
@@ -189,6 +192,17 @@ them uses the default AWS credentials, such as `AWS_ACCESS_KEY_ID` and `AWS_SECR
 AWS S3 uses the default AWS credentials unless `s3::set_credentials` or `s3::set_session_credentials`
 sets credentials for a region (`s3::clear_credentials` clears them). The region comes from the path.
 A bucket name with a `.` is not supported, since it breaks the bucket's TLS certificate.
+
+### MinIO
+
+MinIO endpoints must be registered before parsing paths on them, using `minio::register_endpoint`,
+`minio::set_credentials` or `minio::set_session_credentials`. `minio::set_region` sets the signing
+region (default `us-east-1`), `minio::clear_credentials` clears stored credentials and
+`minio::unregister_endpoint` removes the endpoint.
+
+MinIO uses path-style addressing (`{endpoint}/{bucket}/{key}`). Overwriting copies within one MinIO
+endpoint stay on the server. Create-only copies (`copy_to` and `copy_to_if_not_exists`) stream
+through conditional uploads so they stay atomic across MinIO versions.
 
 ## In-Memory File System
 

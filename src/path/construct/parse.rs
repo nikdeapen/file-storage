@@ -1,6 +1,6 @@
 #[cfg(feature = "memory")]
 use crate::MemoryPath;
-#[cfg(any(feature = "r2", feature = "s3"))]
+#[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
 use crate::S3Path;
 use crate::{Error, StoragePath};
 use std::io;
@@ -19,6 +19,8 @@ impl StoragePath {
     /// - Cloudflare R2 paths need the `r2` feature.
     /// - An AWS S3 path starts with `https://{bucket}.s3.{region}.amazonaws.com/`.
     /// - AWS S3 paths need the `s3` feature.
+    /// - A MinIO path starts with `{endpoint}/{bucket}/` on a registered MinIO endpoint.
+    /// - MinIO paths need the `minio` feature.
     /// - An in-memory path starts with `memory://{store}/`.
     /// - In-memory paths need the `memory` feature.
     ///
@@ -26,7 +28,7 @@ impl StoragePath {
     /// - A path in none of these formats fails with `Unsupported`.
     /// - An incomplete Windows path fails with `InvalidInput`.
     /// - So does a bare Windows device like `\\.\COM1`.
-    /// - With the `r2`, `s3` or `memory` feature, an invalid path for that scheme fails with `InvalidInput`.
+    /// - With the `r2`, `s3`, `minio` or `memory` feature, an invalid path for that scheme fails with `InvalidInput`.
     ///
     /// # Example
     /// ```
@@ -55,7 +57,7 @@ impl StoragePath {
             return Self::parse_memory(path.into());
         }
 
-        #[cfg(any(feature = "r2", feature = "s3"))]
+        #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
         if S3Path::is_s3_url(s) {
             return Self::parse_s3(path.into());
         }
@@ -150,11 +152,11 @@ impl StoragePath {
         Ok(Self::new(path, base_len, '/'))
     }
 
-    /// Parses an S3 path, such as on Cloudflare R2 or AWS S3.
+    /// Parses an S3 path, such as on Cloudflare R2, AWS S3 or MinIO.
     ///
     /// # Note
     /// - A bucket URL without its last `/` gets one. It is the bucket's root folder.
-    #[cfg(any(feature = "r2", feature = "s3"))]
+    #[cfg(any(feature = "minio", feature = "r2", feature = "s3"))]
     fn parse_s3(mut path: String) -> Result<Self, io::Error> {
         if S3Path::base_len(&path).is_none() && S3Path::base_len(&format!("{path}/")).is_some() {
             path.push('/');
@@ -527,6 +529,45 @@ mod tests {
     fn parse_memory_without_feature_is_unsupported() {
         let path: &str = "memory://store/file.txt";
         let error: io::Error = StoragePath::parse(path).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::Unsupported);
+    }
+
+    #[cfg(feature = "minio")]
+    #[test]
+    fn parse_minio() {
+        let endpoint: &str = "http://minio-parse-test.local:9000";
+        crate::minio::register_endpoint(endpoint);
+
+        let path: StoragePath =
+            StoragePath::parse("http://minio-parse-test.local:9000/bucket/folder/file.txt")
+                .unwrap();
+        assert_eq!(
+            path.base_path(),
+            "http://minio-parse-test.local:9000/bucket/"
+        );
+        assert_eq!(path.relative_path(), "folder/file.txt");
+        assert_eq!(path.file_separator(), '/');
+        assert!(path.is_file());
+
+        let root: StoragePath =
+            StoragePath::parse("http://minio-parse-test.local:9000/bucket").unwrap();
+        assert_eq!(root.as_str(), "http://minio-parse-test.local:9000/bucket/");
+        assert!(root.is_folder());
+
+        for bad in [
+            "http://minio-parse-test.local:9000",
+            "http://minio-parse-test.local:9000/",
+            "http://minio-parse-test.local:9000/BadBucket/",
+            "http://minio-parse-test.local:9000/ab/",
+            "http://minio-parse-test.local:9000?x",
+        ] {
+            let error: io::Error = StoragePath::parse(bad).unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::InvalidInput, "{bad}");
+        }
+
+        crate::minio::unregister_endpoint(endpoint);
+        let error: io::Error =
+            StoragePath::parse("http://minio-parse-test.local:9000/bucket/file.txt").unwrap_err();
         assert_eq!(error.kind(), ErrorKind::Unsupported);
     }
 }
